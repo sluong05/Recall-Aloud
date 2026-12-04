@@ -66,15 +66,28 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
 .err{color:var(--bad)}
 .newcard{display:grid;gap:10px;margin-top:16px}.newcard input{width:100%}
 [hidden]{display:none!important}
+.tutbtn{background:transparent;border-color:var(--teal);color:var(--teal);font-weight:700}
+#coach{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 24px));z-index:20;background:var(--card);border:2px solid var(--teal);border-radius:18px;padding:18px 20px;box-shadow:0 24px 60px -20px rgba(0,30,35,.55)}
+#coach .step{font-size:13px;color:var(--muted)}#coach h3{margin:2px 0 6px;font-size:20px}#coach p{margin:0 0 12px;font-size:17px}
+#coach .bar{justify-content:space-between}#coach .bar span{display:flex;gap:8px}
+body.tut{padding-bottom:240px}
+.tut-target{outline:4px solid var(--coral)!important;outline-offset:5px;border-radius:14px;position:relative;z-index:5}
+@media(prefers-reduced-motion:no-preference){.tut-target{animation:tutpulse 1.6s ease-in-out infinite}}
+@keyframes tutpulse{50%{outline-color:color-mix(in srgb,var(--coral) 35%,transparent)}}
 </style></head><body>
 <div class="wrap">
 <header>
   <h1>Recall <b>Aloud</b></h1>
-  <div class="bar" id="topbar" hidden><span class="note" id="srcLabel"></span><button id="change">Change deck</button></div>
+  <div class="bar"><button class="tutbtn" id="tutPlay">Play tutorial</button><span class="bar" id="topbar" hidden><span class="note" id="srcLabel"></span><button id="change">Change deck</button></span></div>
   <div class="counts" id="counts" hidden><span>New <strong id="cNew">0</strong></span><span>Again soon <strong id="cLearn">0</strong></span><span>Done <strong id="cDone">0</strong></span></div>
 </header>
 
 <section id="setup" class="setup">
+  <div class="box hero" id="newUser" hidden>
+    <h2>New here?</h2>
+    <p>Take the 1-minute tutorial. It uses a few easy practice cards and shows you how to answer out loud.</p>
+    <div class="bar"><button class="primary" id="tutStart">Play tutorial</button><button id="tutNo">No thanks</button></div>
+  </div>
   <div class="box hero" id="ankiBox" hidden>
     <h2>Review from your Anki</h2>
     <p>Pulls the cards Anki says are due today. Every answer you give out loud is saved to Anki as a real review.</p>
@@ -100,7 +113,7 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
     <h2>Or paste cards</h2>
     <p>One card per line: <code>question[TAB]answer</code>, <code>question :: answer</code>, or a cloze like <code>{{c1::Naloxone}} reverses opioids</code>.</p>
     <textarea id="paste" aria-label="Paste cards"></textarea>
-    <div class="bar" style="margin-top:10px"><button class="primary" id="usePaste">Use these cards</button><button id="sample">Try a sample deck</button><button id="dev">Dev test deck</button></div>
+    <div class="bar" style="margin-top:10px"><button class="primary" id="usePaste">Use these cards</button><button id="sample">Try the sample deck</button></div>
   </div>
   <div class="box" id="acBox">
     <h2>Live sync with Anki desktop</h2>
@@ -131,7 +144,7 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
     <button class="w" id="wrong">I got it wrong (1)</button><button class="r" id="right">I got it right (2)</button><button id="newc">+ New card (N)</button>
     <button id="drive" aria-pressed="false">Driving mode (D)</button>
   </div>
-  <details><summary>Settings</summary><div class="grid">
+  <details id="settingsBox"><summary>Settings</summary><div class="grid">
     <label class="inline"><input type="checkbox" id="auto"> Listen automatically after each question</label>
     <label>Grading<select id="strict"><option value="lenient">Lenient</option><option value="normal">Normal</option><option value="strict">Strict</option></select></label>
     <label>Ask missed cards again after<select id="relearn"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
@@ -150,6 +163,10 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
   <p class="note" id="micNote"></p></details>
 </main>
 </div>
+<div id="coach" role="dialog" aria-live="polite" aria-labelledby="coachTitle" hidden>
+  <div class="step" id="coachStep"></div><h3 id="coachTitle"></h3><p id="coachText"></p>
+  <div class="bar"><button id="coachSkip">Skip tutorial</button><span><button id="coachBack">Back</button><button class="primary" id="coachNext">Next</button></span></div>
+</div>
 
 <script>
 {
@@ -164,7 +181,7 @@ if(canEmbed)S.key=LS.get('key','');
 const TH={lenient:.55,normal:.72,strict:.9};
 let ctts=null,cdict=null,csample=null,run=0,L=null,drive=null;
 
-const SAMPLE=[["Antidote for acetaminophen overdose","N-acetylcysteine"],["Antidote for warfarin","Vitamin K"],["Antidote for heparin","Protamine sulfate"],["{{c1::Naloxone}} reverses an opioid overdose",""],["The {{c1::mitral}} valve sits between the left atrium and the left ventricle",""],["Normal adult resting heart rate","60 to 100 beats per minute"],["Largest artery in the body","Aorta"],["Cranial nerve that moves the lateral rectus","Abducens nerve"],["Hormone that lowers blood glucose","Insulin"],["Longest bone in the body","Femur"],["Most common cause of community-acquired pneumonia","Streptococcus pneumoniae"],["Normal serum potassium range","3.5 to 5.0 mEq/L"]];
+// The sample deck: easy common-sense cards anyone can answer (also used by the tutorial).
 
 const DEV=[["What color is the sky on a clear day?","Blue"],["How many days are in a week?","7"],["What do bees make?","Honey"],["What is the opposite of hot?","Cold"],["How many legs does a spider have?","8"],["What animal says moo?","Cow"],["What do you call frozen water?","Ice"],["What is the capital of the United States?","Washington D.C. / Washington"],["How many hours are in a day?","24"],["Which fruit keeps the doctor away?","Apple"],["{{c1::Water}} boils at 100 degrees Celsius",""],["The sun rises in the {{c1::east}}",""],["What do cats like to chase?","Mice / Mouse"],["What is 5 plus 5?","10"],["What season comes after winter?","Spring"],["What is the largest planet in our solar system?","Jupiter"],["What color do you get by mixing blue and yellow?","Green"],["What language is this app written in?","JavaScript / Java script"],["Which website has free lessons on almost everything? <a href=\"https://www.khanacademy.org/\">Khan Academy</a>","Khan Academy"]];
 
@@ -299,7 +316,8 @@ function audioUnlock(){try{const a=player();if(a.src)return;a.src='data:audio/wa
 function playUrl(url){return new Promise((res,rej)=>{const a=player();AP.done=res;a.onended=()=>{AP.done=null;res()};a.onerror=()=>{AP.done=null;rej(new Error('playback'))};a.src=url;const p=a.play();if(p&&p.catch)p.catch(e=>{AP.done=null;rej(e)})})}
 function audioStop(){if(AP.el&&AP.done){try{AP.el.pause()}catch(e){}const d=AP.done;AP.done=null;d()}}
 /* ---------- speech out ---------- */
-async function say(text){text=String(text).slice(0,1900);if(!text)return;
+async function say(text){S.speaking=(S.speaking||0)+1;try{return await sayInner(text)}finally{S.speaking--}}
+async function sayInner(text){text=String(text).slice(0,1900);if(!text)return;
   if(S.voice.startsWith('kk:')&&!KK.failed){const id=run;try{const url=await kkFetch(text,S.voice.slice(3));if(id!==run)return;return await playUrl(url)}catch(e){if(id!==run)return}}
   return sayBuiltin(text)}
 function sayBuiltin(text){
@@ -374,12 +392,12 @@ async function mark(ok){const c=S.cur;if(!c)return;const id=++run;stopListening(
   if(S.pend&&S.pend.c===c&&S.state==='result'){if(S.pend.ok===ok)return;ok?(S.wrong--,S.right++):(S.right--,S.wrong++)}else{commit();ok?S.right++:S.wrong++}
   S.pend={c,ok};c.st=ok?'done':'learn';c.due=Date.now()+S.relearn*60000;save();counts();$('explain').textContent='';stopLesson();
   reveal(ok,ok?'Correct':'Answer');setState('result',ok?'':`You'll get this one again in about ${S.relearn} min.`);
-  if(ok){await say('Correct.');if(id!==run)return;await wait(500);if(id!==run)return;return next()}
+  if(ok){await say('Correct.');if(id!==run||TUT.on)return;await wait(500);if(id!==run)return;return next()}
   await say('Not quite. The answer is: '+c.a);if(id!==run)return;
   if(S.lessonOn&&c.links)return lesson(c);
-  if(S.explainOn&&canExplain()){setState('result','Getting a quick explanation…');let t=null;try{t=await within(explain(c),15000)}catch(e){}if(id!==run)return;
+  if(S.explainOn&&canExplain()){setState('result','Getting a quick explanation…');let t=null;S.explaining=true;try{t=await within(explain(c),15000)}catch(e){}S.explaining=false;if(id!==run)return;
     setState('result');if(t){$('explain').textContent=t;await say(t);if(id!==run)return}}
-  await wait(500);if(id!==run)return;next()}
+  if(TUT.on)return;await wait(500);if(id!==run)return;next()}
 function stopLesson(){const b=$('lesson');b.innerHTML='';b.hidden=true}
 async function lesson(c){const b=$('lesson');b.hidden=false;b.innerHTML='';const u=c.links.find(ytId);const yt=u&&ytId(u);
   if(yt&&canEmbed){const f=document.createElement('iframe');f.className='player'+(S.lessonVid?'':' audio');f.allow='autoplay; encrypted-media';f.title='Lesson video';
@@ -446,6 +464,40 @@ function useDeck(keepAll){commit();const d=$('deck').value,t=$('tagf').value.toL
   $('q').textContent=S.cards.length?`${S.cards.length} cards ready. Press Start, then answer out loud.`:'No cards match that filter.';$('cardDeck').textContent=S.name;$('ans').className='ans';$('heard').textContent='';setState('idle');counts();save()}
 function note(m){$('status').textContent=m}
 
+/* ---------- tutorial ---------- */
+// A short, narrated, hands-on walkthrough on the sample deck. Steps with an 'until' check move on by themselves once the user does it.
+const TUT={on:false,i:0,timer:null,steps:[]};
+const vo=()=>canListen();
+TUT.steps=[
+  {t:'Welcome to Recall Aloud',x:()=>"I read your flashcards out loud, listen to your answer, and tell you if you got it right. Let's practice with a few easy cards.",enter:()=>{if($('study').hidden||S.src!=='sample')loadSample()}},
+  {t:'Answer your first card',x:()=>vo()?"Tap the big button, or press Space. I'll read a question. When the button turns coral, say your answer out loud.":"Tap the big button. I'll read a question. Voice answers don't work in this browser, so tap Show answer, then tell me if you got it right.",
+    target:'big',until:()=>S.state==='result'&&!S.speaking&&!S.explaining},
+  {t:'How grading works',x:()=>"I compare what you said with the card's answer. Small mix-ups from the microphone are fine. If I ever grade you wrong, fix it with these buttons.",target:'gradeBtns'},
+  {t:'Miss one on purpose',x:()=>vo()?"Tap Next card. When I ask the next question, say: I don't know. You'll hear the answer, and that card comes back in a few minutes.":"Tap Next card, then tap I got it wrong. You'll see the answer, and that card comes back in a few minutes.",
+    target:'big',enter:()=>{TUT.base=S.wrong},until:()=>S.wrong>TUT.base&&S.state==='result'&&!S.speaking&&!S.explaining},
+  {t:'Talk to me',x:()=>"At any time you can say: repeat, skip, I don't know, or new card to make a card by voice. Your missed cards are counted up top, under Again soon.",target:'counts'},
+  {t:'Make it yours',x:()=>"In Settings you can pick a different voice, make grading more or less strict, and change the reading speed.",target:'settingsSum',enter:()=>{$('settingsBox').open=true}},
+  {t:'Driving mode',x:()=>"Driving mode gives you one huge button and works with earbud and steering wheel buttons: play to answer, next to skip, previous to repeat.",target:'drive',enter:()=>{$('settingsBox').open=false}},
+  {t:"You're ready",x:()=>RA?"To study your real cards, tap Finish and pick a deck from your Anki. Every answer is saved to Anki.":"To study your own cards, tap Finish and load an Anki deck: install the Recall Aloud add-on, or export a deck file from Anki and drop it in.",last:true}];
+function tutTargets(){const m={big:[$('big')],gradeBtns:[$('wrong'),$('right')],counts:[$('counts')],settingsSum:[$('settingsBox')],drive:[$('drive')]};return m}
+function tutClear(){document.querySelectorAll('.tut-target').forEach(e=>e.classList.remove('tut-target'))}
+function tutShow(i){TUT.i=i;const st=TUT.steps[i];tutClear();clearInterval(TUT.timer);
+  $('coachStep').textContent=`Step ${i+1} of ${TUT.steps.length}`;$('coachTitle').textContent=st.t;const text=st.x();$('coachText').textContent=text;
+  $('coachBack').hidden=i===0;$('coachNext').textContent=st.last?'Finish':st.until?'Skip this step':'Next';
+  st.enter&&st.enter();
+  if(st.target)for(const el of tutTargets()[st.target]||[]){el.classList.add('tut-target');}
+  const first=st.target&&(tutTargets()[st.target]||[])[0];if(first)try{first.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}
+  if(S.state!=='listening'&&S.state!=='asking'){hush();say(st.t+'. '+text)}
+  if(st.until)TUT.timer=setInterval(()=>{if(TUT.on&&TUT.i===i&&st.until())tutShow(i+1)},300)}
+function tutStart(){TUT.on=true;LS.set('tutorialDone',true);$('newUser').hidden=true;$('coach').hidden=false;document.body.classList.add('tut');tutShow(0)}
+function tutEnd(finish){clearInterval(TUT.timer);tutClear();TUT.on=false;$('coach').hidden=true;document.body.classList.remove('tut');hush();
+  if(finish){run++;stopListening();$('setup').hidden=false;$('study').hidden=true;$('topbar').hidden=true;$('counts').hidden=true;$('setup').scrollIntoView({block:'start'})}}
+$('tutPlay').onclick=tutStart;$('tutStart').onclick=tutStart;$('tutNo').onclick=()=>{LS.set('tutorialDone',true);$('newUser').hidden=true};
+$('coachNext').onclick=()=>{const st=TUT.steps[TUT.i];if(st.last)return tutEnd(true);tutShow(TUT.i+1)};
+$('coachBack').onclick=()=>TUT.i>0&&tutShow(TUT.i-1);$('coachSkip').onclick=()=>tutEnd(false);
+document.addEventListener('keydown',e=>{if(TUT.on&&e.key==='Escape')tutEnd(false)});
+if(!LS.get('tutorialDone',false))$('newUser').hidden=false;
+
 /* ---------- loading ---------- */
 async function loadFile(f){const m=$('loadMsg');m.className='note';m.textContent='Reading '+f.name+'…';
   try{let items;if(/\.(apkg|colpkg)$/i.test(f.name))items=await readApkg(f);else items=fromLines(await f.text(),f.name.replace(/\.\w+$/,''));
@@ -454,8 +506,8 @@ async function loadFile(f){const m=$('loadMsg');m.className='note';m.textContent
 $('file').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
 const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');e.dataTransfer.files[0]&&loadFile(e.dataTransfer.files[0])};
 $('usePaste').onclick=()=>{const it=fromLines($('paste').value,'Pasted');if(!it.length){$('loadMsg').textContent='Nothing usable in the pasted text.';return}S.src='paste';start(it,'Pasted cards')};
-$('sample').onclick=()=>{S.src='sample';start(fromLines(SAMPLE.map(r=>r.join('\t')).join('\n'),'Sample: healthcare'),'Sample deck (made up for testing)')};
-$('dev').onclick=()=>{S.src='sample';start(fromLines(DEV.map(r=>r.join('\t')).join('\n'),'Dev: common sense'),'Dev test deck')};
+const loadSample=()=>{S.src='sample';start(fromLines(DEV.map(r=>r.join('\t')).join('\n'),'Sample deck'),'Sample deck')};
+$('sample').onclick=loadSample;
 $('acGo').onclick=connectAnki;$('aGo').onclick=addonLoad;$('aImport').onchange=e=>e.target.files[0]&&addonImport(e.target.files[0]);
 $('change').onclick=()=>{commit();run++;hush();stopListening();$('setup').hidden=false;$('study').hidden=true;$('topbar').hidden=true;$('counts').hidden=true};
 for(const id of['deck','size'])$(id).onchange=()=>useDeck(false);$('tagf').onchange=()=>useDeck(false);
@@ -467,7 +519,7 @@ $('ncForm').onsubmit=async e=>{e.preventDefault();const q=$('ncQ').value.trim(),
 $('ncCancel').onclick=()=>{$('ncForm').hidden=true};
 $('copyMine').onclick=async()=>{try{await navigator.clipboard.writeText(S.mine.map(m=>m.q+'\t'+m.a).join('\n'));$('mineNote').textContent='Copied. Paste into a .txt file and import it into Anki.'}catch(e){$('mineNote').textContent='Copy was blocked here.'}};
 document.addEventListener('keydown',e=>{if($('study').hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
-  if(e.code==='Space'){e.preventDefault();bigTap()}else if(e.key==='r')$('repeat').click();else if(e.key==='1')$('wrong').click();else if(e.key==='2')$('right').click();else if(e.key==='n')$('newc').click();else if(e.key==='d')toggleDrive()});
+  if(e.code==='Space'){if(e.target.tagName==='BUTTON'||e.target.tagName==='SUMMARY')return;e.preventDefault();bigTap()}else if(e.key==='r')$('repeat').click();else if(e.key==='1')$('wrong').click();else if(e.key==='2')$('right').click();else if(e.key==='n')$('newc').click();else if(e.key==='d')toggleDrive()});
 const bindBox=(id,key)=>{$(id).checked=S[key];$(id).onchange=e=>{S[key]=e.target.checked;LS.set(key,S[key])}};
 bindBox('auto','auto');bindBox('lessonOn','lessonOn');bindBox('lessonVid','lessonVid');bindBox('explainOn','explainOn');
 $('strict').value=S.strict;$('strict').onchange=e=>{S.strict=e.target.value;LS.set('strict',S.strict)};

@@ -1,0 +1,24 @@
+// Tutorial: shown to new users, walks through the sample deck, advances on real actions, finishes on the setup screen.
+import {JSDOM} from 'jsdom';import fs from 'fs';
+const html=fs.readFileSync('index.html','utf8').replace(/<link[^>]*fonts[^>]*>/,'');
+const sl=ms=>new Promise(r=>setTimeout(r,ms));let fail=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fail++};
+const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://recall.example/',pretendToBeVisual:true});
+const w=dom.window,d=w.document,$=id=>d.getElementById(id);const errs=[];w.addEventListener('error',e=>errs.push(e.message));w.HTMLElement.prototype.scrollIntoView=()=>{};
+const step=()=>$('coachTitle').textContent;await sl(20);
+ok(!$('newUser').hidden,'new user sees the tutorial offer');ok($('tutPlay').textContent==='Play tutorial','Play tutorial button in the header');
+$('tutStart').click();await sl(30);
+ok(!$('coach').hidden&&step()==='Welcome to Recall Aloud','tutorial opens on step 1');ok(!$('study').hidden&&$('q').textContent.includes('19 cards'),'sample deck (common-sense cards) loaded');
+$('coachNext').click();await sl(20);ok(step()==='Answer your first card'&&$('big').classList.contains('tut-target'),'step 2 highlights the big button');
+$('big').click();await sl(30);ok(w.__ra.S.cur.q==='What color is the sky on a clear day?','first sample card asked');
+$('right').click();await sl(700);ok(step()==='How grading works','advances by itself after the first answer');
+ok(w.__ra.S.state==='result','auto-advance to the next card is paused during the tutorial');
+$('coachNext').click();await sl(20);ok(step()==='Miss one on purpose','step 4');
+$('big').click();await sl(30);$('wrong').click();await sl(700);ok(step()==='Talk to me','advances after missing a card');ok($('cLearn').textContent==='1','missed card queued to come back');
+$('coachNext').click();await sl(20);ok(step()==='Make it yours'&&$('settingsBox').open,'settings opened for the settings step');
+$('coachNext').click();await sl(20);ok(step()==='Driving mode'&&$('drive').classList.contains('tut-target'),'driving mode step');
+$('coachBack').click();await sl(20);ok(step()==='Make it yours','back works');$('coachNext').click();await sl(10);$('coachNext').click();await sl(20);
+ok($('coachNext').textContent==='Finish','last step says Finish');$('coachNext').click();await sl(20);
+ok($('coach').hidden&&!$('setup').hidden&&$('study').hidden,'Finish closes it and returns to loading a deck');ok(!d.querySelector('.tut-target'),'highlights cleared');
+ok($('newUser').hidden&&w.localStorage.getItem('ra:tutorialDone')==='true','offer not shown again');
+$('tutPlay').click();await sl(20);ok(step()==='Welcome to Recall Aloud','can replay any time');$('coachSkip').click();ok($('coach').hidden,'skip closes it');
+ok(errs.length===0,'no script errors '+errs.join(';'));process.exit(fail?1:0);

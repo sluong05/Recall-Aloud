@@ -11,6 +11,10 @@
 
 Voice commands: **"repeat"**, **"skip"**, **"I don't know"**, **"new card"**. Driving mode: one big button, earbud / steering-wheel buttons (play/pause answers, next skips, previous repeats).
 
+## Tutorial and sample deck
+
+New users are offered a 1-minute narrated tutorial (and **Play tutorial** in the header replays it any time). It runs on the sample deck, 19 easy common-sense cards ("What animal says moo?"), and moves on by itself as you answer a card, miss one on purpose, and so on. **Try the sample deck** loads the same cards.
+
 ## Voices
 
 Settings → **Voice**. Everything is free; there is no paid voice service.
