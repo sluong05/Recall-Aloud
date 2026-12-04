@@ -1,0 +1,13 @@
+import {JSDOM} from 'jsdom';import fs from 'fs';
+const html=fs.readFileSync('index.html','utf8').replace(/<link[^>]*fonts[^>]*>/,'');
+const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://x.test/',pretendToBeVisual:true});const w=dom.window,d=w.document;
+const errs=[];w.addEventListener('error',e=>errs.push(e.message));w.console.error=(...a)=>errs.push(a.join(' '));
+const sl=ms=>new Promise(r=>setTimeout(r,ms));const st=()=>`${d.getElementById('big').dataset.s} | ${d.getElementById('q').textContent} | ${d.getElementById('cNew').textContent}/${d.getElementById('cLearn').textContent}/${d.getElementById('cDone').textContent}`;
+d.getElementById('paste').value='What reverses heparin?\tProtamine sulfate <a href="https://youtu.be/abcdefghijk">vid</a>\nLongest bone?\tFemur';
+d.getElementById('usePaste').click();console.log(st());
+d.getElementById('big').click();await sl(50);console.log(st());
+d.getElementById('wrong').click();await sl(50);console.log(st(),'| lesson:',d.getElementById('lesson').innerHTML.slice(0,120));
+d.getElementById('big').click();await sl(50);console.log(st());
+d.getElementById('right').click();await sl(700);console.log(st());
+d.getElementById('right').click();await sl(700);console.log(st());
+console.log('errors',errs);

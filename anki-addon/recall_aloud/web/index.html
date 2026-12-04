@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recall Aloud</title>
+<!--RA_BOOT-->
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clinical, very legible: readable at a glance, usable with eyes on the road
+   IDEA: one study card on a dashboard, one giant button, the voice does the rest
+   PICTURE: the live card itself, with a pulsing ring around the button while it listens
+   COLOUR and TYPE: scrub teal leads, coral means "listening", Atkinson Hyperlegible throughout
+   LAYOUT: slim top bar (deck, filters, counts) / card / giant button / small controls; setup panel when no deck */
+:root{color-scheme:light dark;--bg:light-dark(#eef4f4,#0e1416);--ink:light-dark(#0d1a1c,#eaf2f2);--card:light-dark(#fff,#172124);--teal:light-dark(#0a6b74,#3cc4cc);--tealink:light-dark(#fff,#062326);--coral:#ff5a4e;--muted:light-dark(#53666a,#93a7aa);--line:light-dark(#d3e0e1,#2a383b);--good:light-dark(#0f7a48,#4fd18f);--bad:light-dark(#b3261e,#ff7d74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:8px 16px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input[type=text],input[type=password],input:not([type]),select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:6px 10px;max-width:100%;font-size:16px}
+.wrap{max-width:880px;margin:0 auto;padding:16px max(4vw,14px) 40px}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}h1 b{color:var(--teal)}
+.counts{display:flex;gap:14px;font-size:15px;color:var(--muted)}.counts strong{color:var(--ink);font-size:17px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#filters{margin-top:12px}#filters input{width:12em}
+.card{margin:20px 0 18px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:clamp(22px,4vw,40px);min-height:260px;display:flex;flex-direction:column;gap:16px;box-shadow:0 18px 40px -28px rgba(0,40,45,.45)}
+.deckname{font-size:14px;color:var(--muted)}
+.q{font-size:clamp(26px,4.6vw,40px);line-height:1.18;font-weight:700;text-wrap:balance;overflow-wrap:anywhere}
+.q .cz{color:var(--teal);white-space:nowrap}
+.heard{font-size:19px;color:var(--muted);min-height:1.5em}.heard:not(:empty)::before{content:"You said: ";font-weight:700}
+.ans{display:none;border-top:1px solid var(--line);padding-top:16px;font-size:clamp(20px,3vw,26px);overflow-wrap:anywhere}
+.ans.show{display:block}.ans .verdict{font-weight:700;display:block;font-size:17px;margin-bottom:4px}
+.ans.good .verdict{color:var(--good)}.ans.bad .verdict{color:var(--bad)}
+.explain{font-size:17px;color:var(--ink);margin-top:10px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--teal) 9%,transparent)}.explain:empty{display:none}
+.lesson{margin-top:14px;font-size:17px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+a.btn,.lesson a{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:12px;background:var(--teal);color:var(--tealink);font-weight:700;text-decoration:none}
+.player{width:100%;aspect-ratio:16/9;max-height:220px;border:0;border-radius:12px}.player.audio{height:1px;opacity:0;position:absolute}
+.go{display:flex;flex-direction:column;align-items:center;gap:10px}
+#big{width:min(100%,420px);min-height:108px;border-radius:999px;border:0;background:var(--teal);color:var(--tealink);font-size:28px;font-weight:700;position:relative;transition:background .2s}
+#big[data-s=listening]{background:var(--coral);color:#fff}
+#big[data-s=listening]::after{content:"";position:absolute;inset:-8px;border-radius:999px;border:4px solid var(--coral);animation:pulse 1.3s ease-out infinite}
+@keyframes pulse{from{opacity:.8;transform:scale(.97)}to{opacity:0;transform:scale(1.08)}}
+@media(prefers-reduced-motion:reduce){#big::after{animation:none!important}}
+.status{color:var(--muted);font-size:15px;text-align:center;min-height:1.5em}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.ctl .r{color:var(--good)}.ctl .w{color:var(--bad)}
+@media(max-width:560px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#drive[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+body.driving #big{min-height:180px;font-size:34px;width:100%}
+body.driving .ctl button:not(#drive),body.driving details,body.driving #filters,body.driving .heard{display:none}
+body.driving .ctl{grid-template-columns:1fr}
+details{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:15px;color:var(--muted)}
+label.inline{flex-direction:row;align-items:center;gap:10px;color:var(--ink)}
+input[type=checkbox]{width:22px;height:22px;flex:none}
+.setup{margin-top:22px;display:grid;gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.box h2{font-size:20px;margin:0 0 6px}.box p{margin:0 0 12px;color:var(--muted)}
+.box.hero{border:2px solid var(--teal)}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center}
+.drop.over{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 8%,transparent)}
+textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px;font-size:16px}
+.primary{background:var(--teal);color:var(--tealink);border:0;font-weight:700}
+.note{font-size:14px;color:var(--muted)}code{overflow-wrap:anywhere;font-size:14px}
+.err{color:var(--bad)}
+.newcard{display:grid;gap:10px;margin-top:16px}.newcard input{width:100%}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="wrap">
+<header>
+  <h1>Recall <b>Aloud</b></h1>
+  <div class="bar" id="topbar" hidden><span class="note" id="srcLabel"></span><button id="change">Change deck</button></div>
+  <div class="counts" id="counts" hidden><span>New <strong id="cNew">0</strong></span><span>Again soon <strong id="cLearn">0</strong></span><span>Done <strong id="cDone">0</strong></span></div>
+</header>
+
+<section id="setup" class="setup">
+  <div class="box hero" id="ankiBox" hidden>
+    <h2>Review from your Anki</h2>
+    <p>Pulls the cards Anki says are due today. Every answer you give out loud is saved to Anki as a real review.</p>
+    <div class="grid">
+      <label>Deck<select id="aDeck"></select></label>
+      <label>Only tags containing (optional)<input id="aTags" placeholder="e.g. cardio, pharm"></label>
+      <label>New cards this session<select id="aNew"><option>0</option><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
+      <label>Most cards this session<select id="aMax"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label>
+    </div>
+    <div class="bar" style="margin-top:14px"><button class="primary" id="aGo">Start reviewing</button></div>
+    <p class="note" id="aMsg" role="status" style="margin-top:10px"></p>
+    <p style="margin:16px 0 6px"><strong>Get a shared deck.</strong> Download one from <a href="https://ankiweb.net/shared/decks" target="_blank" rel="noopener">AnkiWeb shared decks</a>, then pick the file here to import it into Anki.</p>
+    <input type="file" id="aImport" accept=".apkg,.colpkg" aria-label="Import a deck into Anki">
+  </div>
+  <div class="box" id="fileBox">
+    <h2>Bring in an Anki deck</h2>
+    <p>In Anki: File → Export → "Anki Deck Package (.apkg)". Or grab one from <a href="https://ankiweb.net/shared/decks" target="_blank" rel="noopener">AnkiWeb shared decks</a>. Nothing leaves this device.</p>
+    <div class="drop" id="drop"><p style="margin:0 0 10px">Drop a .apkg / .colpkg / .txt file</p>
+      <input type="file" id="file" accept=".apkg,.colpkg,.txt,.tsv,.csv"></div>
+    <p class="note" id="loadMsg" role="status"></p>
+  </div>
+  <div class="box">
+    <h2>Or paste cards</h2>
+    <p>One card per line: <code>question[TAB]answer</code>, <code>question :: answer</code>, or a cloze like <code>{{c1::Naloxone}} reverses opioids</code>.</p>
+    <textarea id="paste" aria-label="Paste cards"></textarea>
+    <div class="bar" style="margin-top:10px"><button class="primary" id="usePaste">Use these cards</button><button id="sample">Try a sample deck</button><button id="dev">Dev test deck</button></div>
+  </div>
+  <div class="box" id="acBox">
+    <h2>Live sync with Anki desktop</h2>
+    <p>Easiest: install the Recall Aloud add-on in Anki, then use Tools → Recall Aloud. Or, with the AnkiConnect add-on (code <code>2055492159</code>, config <code>"webCorsOriginList": ["*"]</code>), connect from here when this page is opened as a file in Chrome.</p>
+    <div class="bar"><input id="acUrl" value="http://127.0.0.1:8765" aria-label="AnkiConnect address"><button id="acGo">Connect</button></div>
+    <p class="note" id="acMsg" role="status"></p>
+  </div>
+</section>
+
+<main id="study" hidden>
+  <div class="bar" id="filters">
+    <select id="deck" aria-label="Deck"></select>
+    <input id="tagf" placeholder="Tags contain…" aria-label="Filter by tag">
+    <select id="size" aria-label="Cards this session"><option value="20">20 cards</option><option value="50" selected>50 cards</option><option value="100">100 cards</option><option value="0">All cards</option></select>
+  </div>
+  <div class="card" aria-live="polite">
+    <div class="deckname" id="cardDeck"></div>
+    <div class="q" id="q"></div>
+    <div class="heard" id="heard"></div>
+    <div class="ans" id="ans"><span class="verdict" id="verdict"></span><span id="aText"></span><div class="explain" id="explain"></div><div class="lesson" id="lesson" hidden></div></div>
+    <form class="newcard" id="ncForm" hidden><strong>New card</strong>
+      <input id="ncQ" placeholder="Question" aria-label="New card question"><input id="ncA" placeholder="Answer" aria-label="New card answer">
+      <div class="bar"><button class="primary" type="submit">Save card</button><button type="button" id="ncCancel">Cancel</button></div></form>
+  </div>
+  <div class="go"><button id="big" data-s="idle">Start</button><div class="status" id="status" role="status"></div></div>
+  <div class="ctl">
+    <button id="repeat">Repeat (R)</button><button id="reveal">Show answer</button><button id="skip">Skip</button>
+    <button class="w" id="wrong">I got it wrong (1)</button><button class="r" id="right">I got it right (2)</button><button id="newc">+ New card (N)</button>
+    <button id="drive" aria-pressed="false">Driving mode (D)</button>
+  </div>
+  <details><summary>Settings</summary><div class="grid">
+    <label class="inline"><input type="checkbox" id="auto"> Listen automatically after each question</label>
+    <label>Grading<select id="strict"><option value="lenient">Lenient</option><option value="normal">Normal</option><option value="strict">Strict</option></select></label>
+    <label>Ask missed cards again after<select id="relearn"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
+    <label class="inline"><input type="checkbox" id="lessonOn"> When I miss a card, play its linked Khan Academy / YouTube lesson</label>
+    <label class="inline"><input type="checkbox" id="lessonVid"> Show the lesson video (otherwise audio only)</label>
+    <label class="inline"><input type="checkbox" id="explainOn"> When I miss a card with no lesson, explain it with AI</label>
+    <label id="keyRow">Anthropic API key for explanations (stays in this browser)<input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-…"></label>
+    <label>Speaking speed <input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
+  </div>
+  <p class="note">Say "repeat", "skip", "I don't know" or "new card" at any time. Space = answer / next. In driving mode, earbud or steering-wheel buttons work: play/pause answers, next skips, previous repeats.</p>
+  <div class="bar"><button id="copyMine">Copy cards I made</button><span class="note" id="mineNote"></span></div>
+  <p class="note" id="micNote"></p></details>
+</main>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const LS={get(k,d){try{const v=localStorage.getItem('ra:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ra:'+k,JSON.stringify(v))}catch(e){}}};
+const RA=(window.RA&&window.RA.addon)?window.RA:null;
+const S={all:[],cards:[],cur:null,pend:null,state:'idle',src:'file',name:'',rate:LS.get('rate',1),strict:LS.get('strict','normal'),auto:LS.get('auto',true),relearn:LS.get('relearn',3),right:0,wrong:0,autoFail:false,srBroken:false,
+  lessonOn:LS.get('lessonOn',true),lessonVid:LS.get('lessonVid',false),explainOn:LS.get('explainOn',true),key:'',mine:LS.get('mine',[]),addonDeck:''};
+const canEmbed=(()=>{try{return window.self===window.top}catch(e){return false}})();
+if(canEmbed)S.key=LS.get('key','');
+const TH={lenient:.55,normal:.72,strict:.9};
+let ctts=null,cdict=null,csample=null,run=0,L=null,drive=null;
+
+const SAMPLE=[["Antidote for acetaminophen overdose","N-acetylcysteine"],["Antidote for warfarin","Vitamin K"],["Antidote for heparin","Protamine sulfate"],["{{c1::Naloxone}} reverses an opioid overdose",""],["The {{c1::mitral}} valve sits between the left atrium and the left ventricle",""],["Normal adult resting heart rate","60 to 100 beats per minute"],["Largest artery in the body","Aorta"],["Cranial nerve that moves the lateral rectus","Abducens nerve"],["Hormone that lowers blood glucose","Insulin"],["Longest bone in the body","Femur"],["Most common cause of community-acquired pneumonia","Streptococcus pneumoniae"],["Normal serum potassium range","3.5 to 5.0 mEq/L"]];
+
+const DEV=[["What color is the sky on a clear day?","Blue"],["How many days are in a week?","7"],["What do bees make?","Honey"],["What is the opposite of hot?","Cold"],["How many legs does a spider have?","8"],["What animal says moo?","Cow"],["What do you call frozen water?","Ice"],["What is the capital of the United States?","Washington D.C. / Washington"],["How many hours are in a day?","24"],["Which fruit keeps the doctor away?","Apple"],["{{c1::Water}} boils at 100 degrees Celsius",""],["The sun rises in the {{c1::east}}",""],["What do cats like to chase?","Mice / Mouse"],["What is 5 plus 5?","10"],["What season comes after winter?","Spring"],["What is the largest planet in our solar system?","Jupiter"],["What color do you get by mixing blue and yellow?","Green"],["What language is this app written in?","JavaScript / Java script"],["Which website has free lessons on almost everything? <a href=\"https://www.khanacademy.org/\">Khan Academy</a>","Khan Academy"]];
+
+/* ---------- text helpers ---------- */
+function clean(h){h=String(h||'').replace(/\[sound:[^\]]*\]/g,' ').replace(/<br\s*\/?>|<\/(div|p|li|tr|h\d)>/gi,'$& \n');const d=new DOMParser().parseFromString(h,'text/html');d.querySelectorAll('style,script,a[href^="http"]').forEach(x=>x.remove());return(d.body.textContent||'').replace(/\s+/g,' ').trim()}
+function cloze(t,n){const a=[];const q=t.replace(/\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g,(m,k,x,h)=>{if(+k===n){a.push(x);return h?'['+h+']':'[...]'}return x});return{q,a:a.join(', ')}}
+function clozeNums(t){return[...new Set([...t.matchAll(/\{\{c(\d+)::/g)].map(m=>+m[1]))].sort((a,b)=>a-b)}
+const spoken=q=>q.replace(/\[\.\.\.\]/g,' blank ').replace(/\[([^\]]+)\]/g,' blank, hint: $1, ');
+function mk(id,q,a,deck,raw){q=q.trim();a=a.trim();if(!q||!a)return null;const x={id:String(id),q,a,deck:deck||'Default'};const l=links(raw);if(l.length)x.links=l;return x}
+function links(raw){if(!raw)return[];const u=String(raw).replace(/&amp;/g,'&').match(/https?:\/\/(?:www\.)?(?:khanacademy\.org|youtube\.com|youtu\.be|m\.youtube\.com)[^\s"'<>]*/gi)||[];return[...new Set(u.map(x=>x.replace(/^http:/,'https:')))].slice(0,3)}
+const ytId=u=>{const m=u.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([\w-]{11})/);return m?m[1]:null};
+function fromLines(text,deck){const out=[];let i=0;for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line||line.startsWith('#'))continue;
+  const parts=line.includes('\t')?line.split('\t'):line.split(/\s+(?:::|\|)\s+/);const f=parts.map(clean);
+  if(clozeNums(f[0]).length){for(const n of clozeNums(f[0])){const c=cloze(f[0],n);const x=mk('p'+i+++'c'+n,c.q,c.a,deck,line);x&&out.push(x)}}
+  else{const x=mk('p'+i++,f[0]||'',f[1]||'',deck,line);x&&out.push(x)}}return out}
+
+/* ---------- .apkg reading ---------- */
+const libs=()=>Promise.all([[['vendor/jszip.min.js','jszip.min.js','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'],'JSZip'],[['vendor/sql-asm.js','sql-asm.js','https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-asm.js'],'initSqlJs'],[['vendor/fzstd.js','fzstd.js','https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js'],'fzstd']].map(([srcs,g])=>{
+  const tryLoad=i=>window[g]?Promise.resolve():i>=srcs.length?Promise.reject(new Error('Could not load '+g)):new Promise((ok,no)=>{const s=document.createElement('script');s.src=srcs[i];s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.appendChild(s)}).then(()=>window[g]?0:tryLoad(i+1),()=>tryLoad(i+1));
+  return tryLoad(0)}));
+const rows=(db,sql)=>{const r=db.exec(sql);return r.length?r[0].values:[]};
+function parseCollection(db){
+  const decks={};
+  try{for(const[id,name]of rows(db,'select id,name from decks'))decks[id]=String(name).replace(/\x1f/g,'::')}
+  catch(e){const[[j]]=rows(db,'select decks from col');for(const d of Object.values(JSON.parse(j)))decks[d.id]=d.name}
+  const out=[];
+  for(const[cid,ord,did,flds,tags]of rows(db,'select c.id,c.ord,c.did,n.flds,n.tags from cards c join notes n on n.id=c.nid order by c.did,c.type desc,c.due,c.id')){
+    const f=String(flds).split('\x1f').map(clean);const deck=decks[did]||'Default';let x=null;
+    if(clozeNums(f[0]).length){const c=cloze(f[0],ord+1);x=mk(cid,c.q,c.a,deck,flds)}
+    else if(ord===1&&f[1])x=mk(cid,f[1],f[0],deck,flds);else x=mk(cid,f[0],f[1]||'',deck,flds);
+    if(x){x.tags=String(tags||'').trim();out.push(x)}}
+  return out}
+async function readApkg(file){
+  await libs();const zip=await JSZip.loadAsync(file);let data;const b=zip.file('collection.anki21b');
+  if(b)data=fzstd.decompress(await b.async('uint8array'));
+  else{const f=zip.file('collection.anki21')||zip.file('collection.anki2');if(!f)throw new Error('No Anki collection inside this file');data=await f.async('uint8array')}
+  const SQL=await initSqlJs();const db=new SQL.Database(data);try{return parseCollection(db)}finally{db.close()}}
+
+
+function fromRendered(id,qh,ah,raw,deck,tags){const q=clean(qh);const d=new DOMParser().parseFromString(String(ah),'text/html');const cz=[...d.querySelectorAll('.cloze')].map(e=>e.textContent.trim()).filter(Boolean).join(', ');
+  let a=cz;if(!a){const k=String(ah).search(/<hr id=["']?answer/i);a=clean(k>=0?String(ah).slice(k):ah)}const x=mk(id,q,a,deck,String(raw||'')+' '+ah);if(x){x.tags=tags||'';x.cid=id}return x}
+const ytStart=u=>{const m=u.match(/[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?/);return m?(+(m[1]||0))*3600+(+(m[2]||0))*60+(+(m[3]||0)):0};
+
+/* ---------- Recall Aloud add-on (inside Anki) ---------- */
+async function api(action,params={}){const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-RA-Token':RA.token},body:JSON.stringify({action,...params})});const j=await r.json();if(j.error)throw new Error(j.error);return j.result}
+async function addonInit(){$('ankiBox').hidden=false;$('fileBox').hidden=true;$('acBox').hidden=true;
+  try{const decks=await api('decks');const p=LS.get('addonPick',{});
+    $('aDeck').innerHTML='<option value="">All decks</option>'+decks.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    if(p.deck&&decks.includes(p.deck))$('aDeck').value=p.deck;if(p.tags)$('aTags').value=p.tags;if(p.nw)$('aNew').value=p.nw;if(p.mx)$('aMax').value=p.mx}
+  catch(e){$('aMsg').className='note err';$('aMsg').textContent='Could not read your decks: '+e.message}}
+async function addonLoad(){const m=$('aMsg');m.className='note';m.textContent='Loading due cards from Anki…';
+  const p={deck:$('aDeck').value,tags:$('aTags').value.trim(),nw:$('aNew').value,mx:$('aMax').value};LS.set('addonPick',p);
+  try{const res=await api('cards',{deck:p.deck,tags:p.tags,new_limit:+p.nw,limit:+p.mx});const items=res.map(r=>fromRendered(r.id,r.q,r.a,r.fields,r.deck,r.tags)).filter(Boolean);
+    if(!items.length)throw new Error('Nothing due right now in that selection. Try another deck, clear the tag filter, or allow new cards.');
+    m.textContent='';S.src='addon';S.addonDeck=p.deck;start(items,p.deck||'All decks')}
+  catch(e){m.className='note err';m.textContent=e.message}}
+async function addonImport(f){const m=$('aMsg');m.className='note';m.textContent='Sending '+f.name+' to Anki…';
+  try{const r=await fetch('/upload?name='+encodeURIComponent(f.name),{method:'POST',headers:{'X-RA-Token':RA.token},body:f});const j=await r.json();if(j.error)throw new Error(j.error);
+    m.textContent="Anki's import window is open. Finish the import there, then reload this page to see the new deck."}catch(e){m.className='note err';m.textContent=e.message}}
+
+/* ---------- AnkiConnect ---------- */
+async function ac(action,params={}){const r=await fetch($('acUrl').value.trim(),{method:'POST',body:JSON.stringify({action,version:6,params})});const j=await r.json();if(j.error)throw new Error(j.error);return j.result}
+async function connectAnki(){$('acMsg').textContent='Connecting…';$('acMsg').className='note';
+  try{const out=[];for(const deck of await ac('deckNames')){const dq=deck.replace(/"/g,'\\"');const ids=await ac('findCards',{query:`"deck:${dq}" -"deck:${dq}::*" (is:due OR is:new)`});if(!ids.length)continue;
+      for(const ci of await ac('cardsInfo',{cards:ids.slice(0,400)})){const x=fromRendered(ci.cardId,ci.question,ci.answer,Object.values(ci.fields||{}).map(v=>v.value).join(' '),deck,'');x&&out.push(x)}}
+    if(!out.length)throw new Error('No due or new cards found');S.src='anki';start(out,'Anki desktop')}
+  catch(e){$('acMsg').className='note err';$('acMsg').textContent=(/fetch|Failed|NetworkError|blocked/i.test(e.message)?"Couldn't reach Anki. Is it open with AnkiConnect, and is this page opened as a file in Chrome (not inside Claude)? ":'')+e.message}}
+function commit(beacon){const p=S.pend;S.pend=null;if(!p||!p.c.cid)return;const ease=p.ok?3:1;
+  if(S.src==='addon'){const body={action:'answer',cid:p.c.cid,ease,token:RA.token};
+    if(beacon&&navigator.sendBeacon){navigator.sendBeacon('/api',new Blob([JSON.stringify(body)],{type:'text/plain'}));return}
+    api('answer',{cid:p.c.cid,ease}).catch(e=>note('Could not save to Anki: '+e.message))}
+  else if(S.src==='anki')ac('answerCards',{answers:[{cardId:p.c.cid,ease}]}).catch(e=>note('Anki write-back failed: '+e.message))}
+
+/* ---------- native iOS bridge (Recall Aloud iPhone app) ---------- */
+const NB=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.ra||null;
+const NAT={cb:{},n:0,denied:false};
+const npost=m=>{try{NB.postMessage(m)}catch(e){}};
+window.__raNative={done(id){const c=NAT.cb[id];delete NAT.cb[id];c&&c()},
+  partial(t){if(L&&L.kind==='native'){L.part=t;$('heard').textContent=txt(L);bump(1800)}},
+  final(t){if(L&&L.kind==='native'){L.fin=t;L.part='';$('heard').textContent=txt(L)}},
+  ended(){if(L&&L.kind==='native')listenDone(txt(L))},
+  denied(){NAT.denied=true;micNote();if(L&&L.kind==='native')listenDone(null)},
+  remote(a){if(a==='next')skipCard();else if(a==='prev'){S.cur&&ask()}else bigTap()}};
+/* ---------- speech out ---------- */
+function say(text){text=String(text).slice(0,1900);if(!text)return Promise.resolve();
+  if(NB)return new Promise(r=>{const id=++NAT.n;NAT.cb[id]=r;npost({type:'speak',id,text,rate:S.rate});setTimeout(r,8000+text.length*150/S.rate)});
+  if(ctts)return ctts.speak(text,{rate:S.rate,language:'en'}).catch(e=>{if(e&&e.code==='not_granted'){ctts=null;return say(text)}});
+  if(!('speechSynthesis'in window))return Promise.resolve();
+  return new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=S.rate;u.lang='en-US';u.onend=u.onerror=()=>r();speechSynthesis.speak(u);setTimeout(r,3000+text.length*110/S.rate)})}
+function hush(){if(NB)npost({type:'stopSpeak'});try{ctts&&ctts.stop()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
+
+/* ---------- speech in ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const canListen=()=>(!!NB&&!NAT.denied)||!!cdict||(!!SR&&!S.srBroken);
+const txt=l=>(l.fin+' '+l.part).replace(/\s+/g,' ').trim();
+function listenDone(v){if(!L)return;const r=L.res;clearTimeout(L.t);L=null;r(v)}
+function bump(ms){if(!L)return;clearTimeout(L.t);L.t=setTimeout(stopListening,ms)}
+function stopListening(){if(!L)return;const l=L;if(l.kind==='native'){npost({type:'stopListen'});setTimeout(()=>{if(L===l)listenDone(txt(l))},2000);return}if(l.kind==='claude')cdict.stop().catch(()=>{}).finally(()=>listenDone(txt(l)));else{try{l.rec.stop()}catch(e){listenDone(txt(l))}}}
+function listen(auto){return new Promise(res=>{L={res,fin:'',part:'',kind:''};$('heard').textContent='';
+  if(NB&&!NAT.denied){L.kind='native';npost({type:'listen'});bump(12000);return}
+  if(cdict&&!(auto&&S.autoFail)){L.kind='claude';const l=L;cdict.start().catch(e=>{const c=e&&(e.code||e);if(auto)S.autoFail=true;if(c==='not_granted'){cdict=null;micNote()}if(L===l)listenDone(null)});bump(9000);return}
+  if(!SR||S.srBroken){listenDone(null);return}
+  const r=new SR();L.kind='sr';L.rec=r;r.lang='en-US';r.interimResults=true;r.continuous=false;
+  r.onresult=e=>{if(!L||L.rec!==r)return;let f='',p='';for(const x of e.results)(x.isFinal?(f+=x[0].transcript):(p+=x[0].transcript));L.fin=f;L.part=p;$('heard').textContent=txt(L)};
+  r.onerror=e=>{if(/not-allowed|service-not-allowed|audio-capture/.test(e.error)){S.srBroken=true;micNote()}};
+  r.onend=()=>{if(L&&L.rec===r)listenDone(S.srBroken?null:txt(L))};
+  try{r.start()}catch(e){listenDone(null);return}bump(12000)})}
+function micNote(){$('micNote').textContent=canListen()?'':"Voice answers aren't available in this view (Safari and the Claude mobile apps block the mic here). Use the right/wrong buttons, or open the HTML file in Chrome on a computer or Android phone."}
+
+
+/* ---------- grading ---------- */
+const NUM={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,sixteen:16,seventeen:17,eighteen:18,nineteen:19,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100};
+const STOP=new Set('a an the of to in on and or for is are was be by with at as it its that this from into his her their its'.split(' '));
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean).map(w=>w in NUM?String(NUM[w]):w).reduce((o,w)=>{const p=o[o.length-1],n=+w;if(/^\d+$/.test(w)&&p&&/^\d+$/.test(p)){if(n===100&&+p<10){o[o.length-1]=String(+p*100);return o}if(+p>=20&&+p%10===0&&+p<100&&n<10||+p%100===0&&+p>=100&&n<100){o[o.length-1]=String(+p+n);return o}}o.push(w);return o},[]).join(' ');
+function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return m||n;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const sim=(a,b)=>1-lev(a,b)/Math.max(a.length,b.length,1);
+const GEN=new Set('vitamin nerve nerves artery vein muscle bone gland syndrome disease acid sulfate sodium potassium hydrochloride hcl per minute minutes min beats bpm units unit meq l ml mg g mmhg mmol dl percent cells cell type'.split(' '));
+const wt=w=>GEN.has(w)||w==='0'?.25:1;
+function tokScore(said,ans){const sw=said.split(' ');const aw=ans.split(' ').filter(w=>!STOP.has(w));if(!aw.length)return sim(said,ans);
+  const ok=w=>sw.some(s=>s===w||(w.length>3&&s.length>3&&sim(s,w)>=.75)||(w.length>5&&s.length>=5&&w.startsWith(s.slice(0,5))&&s.startsWith(w.slice(0,5))));
+  let hit=0,tot=0;for(const w of aw){tot+=wt(w);if(ok(w))hit+=wt(w)}
+  const need=aw.length>8?.5:1;return Math.min(1,hit/tot/need)}
+function grade(said,answer){const s=norm(said);if(!s)return 0;const alts=[answer,...answer.split(/\s*(?:\/|\bor\b|;)\s*/)].map(norm).filter(Boolean);
+  let best=0;for(const a of alts){if((' '+s+' ').includes(' '+a+' '))return 1;best=Math.max(best,tokScore(s,a),!a.includes(' ')&&!s.includes(' ')?sim(s,a):0)}return best}
+function command(n){if(/^(repeat|say (that|it) again|again|what)$/.test(n))return'repeat';if(/^(skip|next|pass)$/.test(n))return'skip';if(/^(new card|add (a )?card|make (a )?card|create (a )?card)$/.test(n))return'new';if(/^(i (dont|do not) know|no idea|dont know|show( me)? (the )?answer|reveal)$/.test(n))return'idk';return''}
+
+
+
+/* ---------- session ---------- */
+function pick(){const now=Date.now(),ln=S.cards.filter(c=>c.st==='learn').sort((a,b)=>a.due-b.due);if(ln[0]&&ln[0].due<=now)return ln[0];return S.cards.find(c=>c.st==='new')||ln[0]||null}
+const LABEL={idle:'Start',asking:'Answer now',waiting:()=>canListen()?'Tap to answer':'Show answer',listening:'Listening… tap when done',result:'Next card',done:'Study again',creating:'Listening… tap when done'};
+function setState(s,msg){S.state=s;const b=$('big');b.dataset.s=s==='creating'?'listening':s;const l=LABEL[s];b.textContent=typeof l==='function'?l():l;
+  $('status').textContent=msg??{asking:'Reading the card…',waiting:canListen()?'Say your answer after tapping (or press Space)':'',listening:'Speak your answer',result:'',done:'All cards answered correctly.'}[s]??''}
+function counts(){const c=k=>S.cards.filter(x=>x.st===k).length;$('cNew').textContent=c('new');$('cLearn').textContent=c('learn');$('cDone').textContent=c('done')}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function showCard(){const c=S.cur;$('ans').className='ans';$('heard').textContent='';$('explain').textContent='';stopLesson();
+  if(!c){$('q').textContent=`Done! ${S.right} right, ${S.wrong} missed along the way.`;$('cardDeck').textContent=S.name;return}
+  $('cardDeck').textContent=c.deck+(c.tags?'  ·  '+c.tags.split(' ').slice(0,3).join(' '):'');$('q').innerHTML=esc(c.q).replace(/\[[^\]]*\]/g,m=>'<span class="cz">'+m+'</span>');
+  if(NB)npost({type:'nowPlaying',title:c.q.slice(0,120),deck:S.name});
+  if(drive&&navigator.mediaSession)try{navigator.mediaSession.metadata=new MediaMetadata({title:c.q.slice(0,90),artist:'Recall Aloud',album:S.name})}catch(e){}}
+function reveal(ok,label){$('ans').className='ans show '+(ok===true?'good':ok===false?'bad':'');$('verdict').textContent=label;$('aText').textContent=S.cur?S.cur.a:''}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const within=(p,ms)=>Promise.race([p,wait(ms).then(()=>{throw new Error('timeout')})]);
+async function next(){commit();S.cur=pick();showCard();counts();if(!S.cur){setState('done');await say(`Deck finished. ${S.right} right, ${S.wrong} missed along the way.`);return}await ask()}
+async function ask(){const id=++run;setState('asking');$('ans').className='ans';await say(spoken(S.cur.q));if(id!==run)return;setState('waiting');if(S.auto&&canListen())answer(true)}
+async function answer(auto){if(!S.cur)return;if(!canListen()){reveal(null,'Answer');setState('waiting','Did you get it? Tap right or wrong.');return}
+  hush();const id=++run;setState('listening');const said=await listen(auto);if(id!==run)return;if(said==null){setState('waiting');return}
+  $('heard').textContent=said;S.cur.said=said;const n=norm(said),cmd=command(n);
+  if(cmd==='repeat')return ask();if(cmd==='skip')return skipCard();if(cmd==='new')return newCard();
+  if(cmd==='idk')return mark(false);if(!n){setState('waiting',"Didn't catch that. Tap to try again.");return}
+  mark(grade(said,S.cur.a)>=TH[S.strict])}
+function skipCard(){if(!S.cur||S.state==='idle'||S.state==='done')return;run++;hush();stopListening();if(S.pend&&S.pend.c===S.cur)return next();S.cur.st='learn';S.cur.due=Date.now()+S.relearn*60000;next()}
+async function mark(ok){const c=S.cur;if(!c)return;const id=++run;stopListening();hush();
+  if(S.pend&&S.pend.c===c&&S.state==='result'){if(S.pend.ok===ok)return;ok?(S.wrong--,S.right++):(S.right--,S.wrong++)}else{commit();ok?S.right++:S.wrong++}
+  S.pend={c,ok};c.st=ok?'done':'learn';c.due=Date.now()+S.relearn*60000;save();counts();$('explain').textContent='';stopLesson();
+  reveal(ok,ok?'Correct':'Answer');setState('result',ok?'':`You'll get this one again in about ${S.relearn} min.`);
+  if(ok){await say('Correct.');if(id!==run)return;await wait(500);if(id!==run)return;return next()}
+  await say('Not quite. The answer is: '+c.a);if(id!==run)return;
+  if(S.lessonOn&&c.links)return lesson(c);
+  if(S.explainOn&&canExplain()){setState('result','Getting a quick explanation…');let t=null;try{t=await within(explain(c),15000)}catch(e){}if(id!==run)return;
+    setState('result');if(t){$('explain').textContent=t;await say(t);if(id!==run)return}}
+  await wait(500);if(id!==run)return;next()}
+function stopLesson(){const b=$('lesson');b.innerHTML='';b.hidden=true}
+async function lesson(c){const b=$('lesson');b.hidden=false;b.innerHTML='';const u=c.links.find(ytId);const yt=u&&ytId(u);
+  if(yt&&canEmbed){const f=document.createElement('iframe');f.className='player'+(S.lessonVid?'':' audio');f.allow='autoplay; encrypted-media';f.title='Lesson video';
+    const st=ytStart(u);f.src='https://www.youtube-nocookie.com/embed/'+yt+'?autoplay=1&rel=0'+(st?'&start='+st:'');b.appendChild(f);
+    const t=document.createElement('span');t.className='note';t.textContent='Playing the linked lesson'+(st?' from '+Math.floor(st/60)+':'+String(st%60).padStart(2,'0'):'')+'. Tap Next card when you are ready.';b.appendChild(t);
+    setState('result','Playing the lesson for this card.');await say('Playing the lesson.');return}
+  for(const l of c.links){const a=document.createElement('a');a.href=l;a.target='_blank';a.rel='noopener';a.textContent=/khanacademy/.test(l)?'Listen to the Khan Academy lesson':'Play the lesson video';b.appendChild(a)}
+  setState('result','This card has a linked lesson. Open it, or tap Next card.')}
+
+/* ---------- AI explanation ---------- */
+const canExplain=()=>!!csample||(!!S.key&&canEmbed);
+async function explain(c){const prompt=`A student reviewing flashcards out loud got this card wrong.\nQuestion: ${c.q}\nCorrect answer: ${c.a}\nWhat they said: "${c.said||'nothing'}"\nIn at most two short sentences meant to be spoken aloud, explain why the correct answer is right in a way that helps it stick. Plain text only, no lists, no preamble.`;
+  if(csample){const r=await csample(prompt,{modelTier:'quick'});return(r.text||'').trim()}
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:200,messages:[{role:'user',content:prompt}]})});const j=await r.json();if(j.error)throw new Error(j.error.message);return j.content.map(x=>x.text||'').join('').trim()}
+
+/* ---------- making cards ---------- */
+async function askText(prompt,id){if(id!==run)return null;setState('asking',prompt);await say(prompt);if(id!==run||!canListen())return null;setState('creating',prompt);const t=await listen(false);if(id!==run)return null;return t&&t.trim()?t.trim():null}
+async function newCard(){const id=++run;hush();stopListening();const back=S.cur;
+  const q=await askText('New card. Say the question.',id);if(id!==run)return;
+  const a=q==null?null:await askText('Now say the answer.',id);if(id!==run)return;
+  if(q==null||a==null){openForm(q||'',a||'');setState('waiting','Type or fix the new card, then save it.');return}
+  $('q').textContent=q;$('ans').className='ans show';$('verdict').textContent='New card answer';$('aText').textContent=a;
+  const yes=await askText(`Question: ${q}. Answer: ${a}. Say yes to save it, or no to cancel.`,id);if(id!==run)return;
+  if(yes&&/\b(yes|yeah|yep|save|sure|correct|yup)\b/i.test(yes)){await saveCard(q,a);await say('Saved.')}else await say('Cancelled.');
+  if(id!==run)return;S.cur=back;showCard();if(back)ask();else setState('idle')}
+function openForm(q,a){$('ncForm').hidden=false;$('ncQ').value=q;$('ncA').value=a;($('ncQ').value?$('ncA'):$('ncQ')).focus()}
+async function saveCard(q,a){const x={id:'m'+Date.now(),q,a,deck:S.addonDeck||'My cards',st:'new',due:0,tags:''};S.mine.push({q,a});LS.set('mine',S.mine);mineNote();
+  try{if(S.src==='addon')await api('add',{deck:S.addonDeck||'Recall Aloud',front:q,back:a});
+    else if(S.src==='anki')await ac('addNote',{note:{deckName:'Recall Aloud',modelName:'Basic',fields:{Front:q,Back:a}}})}catch(e){note('Saved here, but Anki did not accept it: '+e.message)}
+  S.all.push(x);S.cards.push(x);counts();save()}
+function mineNote(){$('mineNote').textContent=S.mine.length?S.mine.length+' made so far':''}
+
+/* ---------- driving mode ---------- */
+function silentUrl(){const sr=8000,n=sr*2,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+async function toggleDrive(){const ms=NB?null:navigator.mediaSession;if(NB)npost({type:'drive',on:!drive});
+  if(drive){drive.a.pause();try{drive.lock&&drive.lock.release()}catch(e){}if(ms)for(const k of['play','pause','nexttrack','previoustrack'])try{ms.setActionHandler(k,null)}catch(e){}
+    drive=null;document.body.classList.remove('driving');$('drive').setAttribute('aria-pressed','false');$('drive').textContent='Driving mode (D)';return}
+  let a;try{if(NB)throw 0;a=new Audio(silentUrl());a.loop=true}catch(e){a={play:()=>Promise.resolve(),pause(){}}}drive={a};try{await a.play()}catch(e){}
+  if(ms){const keep=()=>{a.play().catch(()=>{});ms.playbackState='playing'};const h={play:()=>{keep();bigTap()},pause:()=>{keep();bigTap()},nexttrack:skipCard,previoustrack:()=>S.cur&&ask()};
+    for(const k in h)try{ms.setActionHandler(k,h[k])}catch(e){}ms.playbackState='playing'}
+  try{drive.lock=await navigator.wakeLock.request('screen')}catch(e){}
+  S.auto=true;$('auto').checked=true;document.body.classList.add('driving');$('drive').setAttribute('aria-pressed','true');$('drive').textContent='Stop driving mode';
+  if(S.state==='idle')bigTap()}
+
+function bigTap(){const s=S.state;$('ncForm').hidden=true;
+  if(s==='idle'||s==='done'){if(s==='done')S.cards.forEach(c=>c.st='new');S.right=S.wrong=0;S.autoFail=false;return next()}
+  if(s==='asking'||s==='waiting')return answer(false);if(s==='listening'||s==='creating')return stopListening();
+  if(s==='result'){run++;hush();next()}}
+function save(){if(S.src!=='addon'&&S.src!=='anki')LS.set('last',{name:S.name,cards:S.cards})}
+
+function start(items,name,restored){S.all=items;S.name=name;$('srcLabel').textContent=S.src==='addon'?'Live from Anki':S.src==='anki'?'AnkiConnect':'';
+  const decks=[...new Set(items.map(c=>c.deck))].sort();$('deck').innerHTML=`<option value="">All decks (${items.length})</option>`+decks.map(d=>`<option value="${esc(d)}">${esc(d)} (${items.filter(c=>c.deck===d).length})</option>`).join('');
+  const live=S.src==='addon'||S.src==='anki';$('filters').hidden=live||restored;
+  if(!live&&!restored){const p=LS.get('pick:'+name,{});if(p.deck&&decks.includes(p.deck))$('deck').value=p.deck;$('tagf').value=p.tag||'';if(p.size!=null)$('size').value=p.size}
+  $('setup').hidden=true;$('study').hidden=false;$('topbar').hidden=false;$('counts').hidden=false;
+  useDeck(restored||live);micNote()}
+function useDeck(keepAll){commit();const d=$('deck').value,t=$('tagf').value.toLowerCase().split(/[,\s]+/).filter(Boolean),n=+$('size').value;run++;hush();stopListening();
+  let list=keepAll?S.all:S.all.filter(c=>(!d||c.deck===d||c.deck.startsWith(d+'::'))&&(!t.length||t.some(x=>(c.tags||'').toLowerCase().includes(x))));
+  if(!keepAll&&n)list=list.slice(0,n);if(!keepAll)LS.set('pick:'+S.name,{deck:d,tag:$('tagf').value,size:$('size').value});
+  S.cards=list.map(c=>keepAll&&c.st?c:{...c,st:'new',due:0});S.cur=null;S.right=S.wrong=0;
+  $('q').textContent=S.cards.length?`${S.cards.length} cards ready. Press Start, then answer out loud.`:'No cards match that filter.';$('cardDeck').textContent=S.name;$('ans').className='ans';$('heard').textContent='';setState('idle');counts();save()}
+function note(m){$('status').textContent=m}
+
+/* ---------- loading ---------- */
+async function loadFile(f){const m=$('loadMsg');m.className='note';m.textContent='Reading '+f.name+'…';
+  try{let items;if(/\.(apkg|colpkg)$/i.test(f.name))items=await readApkg(f);else items=fromLines(await f.text(),f.name.replace(/\.\w+$/,''));
+    if(!items.length)throw new Error('No usable text cards found (image-only cards are skipped).');S.src='file';m.textContent='';start(items,f.name.replace(/\.\w+$/,''))}
+  catch(e){m.className='note err';m.textContent=e.message}}
+$('file').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
+const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');e.dataTransfer.files[0]&&loadFile(e.dataTransfer.files[0])};
+$('usePaste').onclick=()=>{const it=fromLines($('paste').value,'Pasted');if(!it.length){$('loadMsg').textContent='Nothing usable in the pasted text.';return}S.src='paste';start(it,'Pasted cards')};
+$('sample').onclick=()=>{S.src='sample';start(fromLines(SAMPLE.map(r=>r.join('\t')).join('\n'),'Sample: healthcare'),'Sample deck (made up for testing)')};
+$('dev').onclick=()=>{S.src='sample';start(fromLines(DEV.map(r=>r.join('\t')).join('\n'),'Dev: common sense'),'Dev test deck')};
+$('acGo').onclick=connectAnki;$('aGo').onclick=addonLoad;$('aImport').onchange=e=>e.target.files[0]&&addonImport(e.target.files[0]);
+$('change').onclick=()=>{commit();run++;hush();stopListening();$('setup').hidden=false;$('study').hidden=true;$('topbar').hidden=true;$('counts').hidden=true};
+for(const id of['deck','size'])$(id).onchange=()=>useDeck(false);$('tagf').onchange=()=>useDeck(false);
+$('big').onclick=bigTap;$('repeat').onclick=()=>S.cur&&S.state!=='idle'&&ask();$('skip').onclick=skipCard;
+$('reveal').onclick=()=>{if(S.cur&&S.state!=='idle'){run++;hush();stopListening();reveal(null,'Answer');setState('waiting','Did you get it? Tap right or wrong.')}};
+$('right').onclick=()=>S.cur&&S.state!=='idle'&&mark(true);$('wrong').onclick=()=>S.cur&&S.state!=='idle'&&mark(false);
+$('newc').onclick=()=>canListen()?newCard():openForm('','');$('drive').onclick=toggleDrive;
+$('ncForm').onsubmit=async e=>{e.preventDefault();const q=$('ncQ').value.trim(),a=$('ncA').value.trim();if(!q||!a)return;await saveCard(q,a);$('ncForm').hidden=true;note('Card saved.')};
+$('ncCancel').onclick=()=>{$('ncForm').hidden=true};
+$('copyMine').onclick=async()=>{try{await navigator.clipboard.writeText(S.mine.map(m=>m.q+'\t'+m.a).join('\n'));$('mineNote').textContent='Copied. Paste into a .txt file and import it into Anki.'}catch(e){$('mineNote').textContent='Copy was blocked here.'}};
+document.addEventListener('keydown',e=>{if($('study').hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(e.code==='Space'){e.preventDefault();bigTap()}else if(e.key==='r')$('repeat').click();else if(e.key==='1')$('wrong').click();else if(e.key==='2')$('right').click();else if(e.key==='n')$('newc').click();else if(e.key==='d')toggleDrive()});
+const bindBox=(id,key)=>{$(id).checked=S[key];$(id).onchange=e=>{S[key]=e.target.checked;LS.set(key,S[key])}};
+bindBox('auto','auto');bindBox('lessonOn','lessonOn');bindBox('lessonVid','lessonVid');bindBox('explainOn','explainOn');
+$('strict').value=S.strict;$('strict').onchange=e=>{S.strict=e.target.value;LS.set('strict',S.strict)};
+$('relearn').value=String(S.relearn);$('relearn').onchange=e=>{S.relearn=+e.target.value;LS.set('relearn',S.relearn)};
+$('rate').value=S.rate;$('rate').oninput=e=>{S.rate=+e.target.value;LS.set('rate',S.rate);try{ctts&&ctts.setRate(S.rate)}catch(x){}};
+$('keyRow').hidden=!canEmbed;$('apiKey').value=S.key;$('apiKey').onchange=e=>{S.key=e.target.value.trim();LS.set('key',S.key)};
+window.addEventListener('pagehide',()=>commit(true));mineNote();
+
+if(RA)addonInit();else{const last=LS.get('last',null);if(last&&last.cards&&last.cards.length){S.src='file';start(last.cards,last.name,true)}}
+if(window.claude&&claude.use){claude.use('tts').then(t=>{ctts=t}).catch(()=>{});claude.use('sample').then(s=>{csample=s}).catch(()=>{});
+  claude.use('dictation').then(d=>{cdict=d;if(!d)return micNote();
+  d.onPartial(({text})=>{if(L&&L.kind==='claude'){L.part=text;$('heard').textContent=txt(L);bump(1800)}});
+  d.onFinal(({text})=>{if(L&&L.kind==='claude'){L.fin+=' '+text;L.part='';$('heard').textContent=txt(L);bump(1300)}});
+  d.onState(({state})=>{if(state==='idle'&&L&&L.kind==='claude')listenDone(txt(L))});micNote();if(S.state==='waiting'||S.state==='idle')setState(S.state)}).catch(()=>{})}
+window.__ra={readApkg,grade,cloze,fromLines,parseCollection,norm,fromRendered,ytStart,S,command};
+}
+</script>
+</body></html>
