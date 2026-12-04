@@ -142,7 +142,7 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
     <label>Speaking speed <input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
     <label>Voice<select id="voiceSel" aria-label="Voice"></select></label>
     <div class="bar" style="align-self:end"><button type="button" id="voiceTest">Test voice</button></div>
-    <label id="elRow">ElevenLabs API key (optional, stays in this browser)<input type="password" id="elKey" autocomplete="off" placeholder="sk_…"></label>
+
   </div>
   <p class="note" id="voiceNote"></p>
   <p class="note">Say "repeat", "skip", "I don't know" or "new card" at any time. Space = answer / next. In driving mode, earbud or steering-wheel buttons work: play/pause answers, next skips, previous repeats.</p>
@@ -157,9 +157,10 @@ const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem('ra:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ra:'+k,JSON.stringify(v))}catch(e){}}};
 const RA=(window.RA&&window.RA.addon)?window.RA:null;
 const S={all:[],cards:[],cur:null,pend:null,state:'idle',src:'file',name:'',rate:LS.get('rate',1),strict:LS.get('strict','normal'),auto:LS.get('auto',true),relearn:LS.get('relearn',3),right:0,wrong:0,autoFail:false,srBroken:false,
-  lessonOn:LS.get('lessonOn',true),lessonVid:LS.get('lessonVid',false),explainOn:LS.get('explainOn',true),key:'',mine:LS.get('mine',[]),addonDeck:'',voice:LS.get('voice',''),elKey:''};
+  lessonOn:LS.get('lessonOn',true),lessonVid:LS.get('lessonVid',false),explainOn:LS.get('explainOn',true),key:'',mine:LS.get('mine',[]),addonDeck:'',voice:LS.get('voice','')};
+try{localStorage.removeItem('ra:elKey')}catch(e){}
 const canEmbed=(()=>{try{return window.self===window.top}catch(e){return false}})();
-if(canEmbed){S.key=LS.get('key','');S.elKey=LS.get('elKey','')}
+if(canEmbed)S.key=LS.get('key','');
 const TH={lenient:.55,normal:.72,strict:.9};
 let ctts=null,cdict=null,csample=null,run=0,L=null,drive=null;
 
@@ -248,51 +249,65 @@ window.__raNative={done(id){const c=NAT.cb[id];delete NAT.cb[id];c&&c()},
   denied(){NAT.denied=true;micNote();if(L&&L.kind==='native')listenDone(null)},
   voices(list){V.ios=(list||[]).map(v=>({id:String(v.id),name:String(v.name)+(v.q==='enhanced'?' (Enhanced)':'')}));renderVoices()},
   remote(a){if(a==='next')skipCard();else if(a==='prev'){S.cur&&ask()}else bigTap()}};
-/* ---------- voices: device, Claude, iPhone, ElevenLabs ---------- */
-// S.voice is '' (default) or 'dev:<name>' | 'claude:<id>' | 'ios:<identifier>' | 'el:<voice_id>'
-const V={dev:[],ios:[],el:[],elSource:'',elFailed:false};
-const EL={cache:new Map(),el:null,done:null};
-const elSpeed=()=>Math.min(1.2,Math.max(0.7,S.rate));
+/* ---------- voices: device, Claude, iPhone, natural (Kokoro, on-device) ---------- */
+// S.voice is '' (default) or 'dev:<name>' | 'claude:<id>' | 'ios:<identifier>' | 'kk:<kokoro voice>'
+// Natural voices use the open Kokoro-82M model (Apache-2.0), run in a Web Worker on this device: free, no account.
+const KK_VOICES=[['af_heart','Heart','US, female'],['af_bella','Bella','US, female'],['af_nicole','Nicole','US, female, soft'],['bf_emma','Emma','UK, female'],['af_aoede','Aoede','US, female'],['af_kore','Kore','US, female'],['af_sarah','Sarah','US, female'],['am_michael','Michael','US, male'],['am_fenrir','Fenrir','US, male'],['am_puck','Puck','US, male'],['bm_george','George','UK, male'],['bm_fable','Fable','UK, male'],['bf_isabella','Isabella','UK, female']];
+const V={dev:[],ios:[]};
+const KK={worker:null,ready:false,loading:null,failed:false,n:0,cb:{},cache:new Map()};
+const canNatural=()=>canEmbed&&typeof Worker!=='undefined'&&typeof WebAssembly!=='undefined';
 function loadDeviceVoices(){try{V.dev=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^en/i.test(v.lang)).map(v=>({id:v.name,name:v.name+' ('+v.lang+')'}))}catch(e){V.dev=[]}renderVoices()}
-async function loadElevenVoices(){V.el=[];V.elSource='';const n=$('voiceNote');
-  try{let j;if(S.elKey){const r=await fetch('https://api.elevenlabs.io/v2/voices?page_size=100&sort=name',{headers:{'xi-api-key':S.elKey}});if(!r.ok)throw new Error(r.status===401?'that API key was rejected':'ElevenLabs error '+r.status);j=await r.json();V.elSource='key'}
-    else if(location.protocol.startsWith('http')&&!RA&&canEmbed){const r=await fetch('/api/voices');if(!r.ok)return renderVoices();j=await r.json();V.elSource='server'}else return renderVoices();
-    V.el=(j.voices||[]).map(v=>({id:String(v.voice_id),name:String(v.name)+(v.labels&&v.labels.accent?' · '+v.labels.accent:'')+(v.labels&&v.labels.gender?' · '+v.labels.gender:'')}));
-    n.textContent=V.el.length?`${V.el.length} ElevenLabs voices loaded.`+(V.elSource==='key'?' Each spoken line uses your ElevenLabs credits.':''):''}
-  catch(e){n.textContent='Could not load ElevenLabs voices: '+e.message}
-  renderVoices()}
 function renderVoices(){const sel=$('voiceSel');if(!sel)return;const g=[];
   const opt=(v,label)=>`<option value="${esc(v)}">${esc(label)}</option>`;
-  let base=[opt('','Default voice')];
+  if(canNatural())g.push(['Natural voices (free, run on this device)',KK_VOICES.map(([id,n,d])=>opt('kk:'+id,n+' · '+d))]);
   if(NB&&V.ios.length)g.push(['iPhone voices',V.ios.map(v=>opt('ios:'+v.id,v.name))]);
   else if(ctts)g.push(['Claude voices',['buttery','airy','glassy','rounded'].map(v=>opt('claude:'+v,v[0].toUpperCase()+v.slice(1)))]);
   if(!NB&&V.dev.length)g.push(['This device',V.dev.map(v=>opt('dev:'+v.id,v.name))]);
-  if(V.el.length)g.push(['ElevenLabs',V.el.map(v=>opt('el:'+v.id,v.name))]);
-  sel.innerHTML=base.join('')+g.map(([l,o])=>`<optgroup label="${esc(l)}">${o.join('')}</optgroup>`).join('');
-  sel.value=S.voice;if(sel.value!==S.voice&&!/^(el|ios|dev):/.test(S.voice))sel.value=''}
-async function elFetch(text,id){const key=id+'|'+elSpeed()+'|'+text;if(EL.cache.has(key))return EL.cache.get(key);
-  const body={text,model_id:'eleven_flash_v2_5'};if(elSpeed()!==1)body.voice_settings={speed:elSpeed()};
-  const r=V.elSource==='server'||!S.elKey?await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,voice_id:id})})
-    :await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`,{method:'POST',headers:{'xi-api-key':S.elKey,'Content-Type':'application/json',Accept:'audio/mpeg'},body:JSON.stringify(body)});
-  if(!r.ok)throw new Error('ElevenLabs '+r.status);
-  const url=URL.createObjectURL(await r.blob());
-  if(EL.cache.size>=80){const[k,u]=EL.cache.entries().next().value;EL.cache.delete(k);try{URL.revokeObjectURL(u)}catch(e){}}
-  EL.cache.set(key,url);return url}
-function elPlayer(){if(!EL.el){EL.el=new Audio();EL.el.preload='auto'}return EL.el}
-function elUnlock(){try{const a=elPlayer();if(a.src)return;a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';const p=a.play();p&&p.catch&&p.catch(()=>{})}catch(e){}}
-function elSpeak(text,id){return elFetch(text,id).then(url=>new Promise((res,rej)=>{const a=elPlayer();EL.done=res;a.onended=()=>{EL.done=null;res()};a.onerror=()=>{EL.done=null;rej(new Error('playback'))};a.src=url;
-  try{a.playbackRate=1}catch(e){}const p=a.play();if(p&&p.catch)p.catch(e=>{EL.done=null;rej(e)})}))}
-function elStop(){if(EL.el&&EL.done){try{EL.el.pause()}catch(e){}const d=EL.done;EL.done=null;d()}}
+  sel.innerHTML=opt('','Default voice')+g.map(([l,o])=>`<optgroup label="${esc(l)}">${o.join('')}</optgroup>`).join('');
+  sel.value=S.voice;if(sel.value!==S.voice&&!/^(ios|dev):/.test(S.voice))sel.value=''}
+const KK_WORKER=`import {KokoroTTS} from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.0/+esm';
+let tts=null;
+self.onmessage=async e=>{const m=e.data;try{
+  if(m.type==='load'){if(!tts)tts=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',progress_callback:p=>{if(p&&p.status==='progress')self.postMessage({type:'progress',file:p.file,loaded:p.loaded,total:p.total})}});self.postMessage({type:'ready'});return}
+  if(m.type==='gen'){const a=await tts.generate(m.text,{voice:m.voice,speed:m.speed});const pcm=a.audio;self.postMessage({type:'audio',id:m.id,pcm,sr:a.sampling_rate},[pcm.buffer])}
+}catch(err){self.postMessage({type:'error',id:m.id,msg:String(err&&err.message||err)})}};`;
+function kkLoad(){if(KK.ready)return Promise.resolve();if(KK.loading)return KK.loading;
+  KK.loading=new Promise((res,rej)=>{let w;try{w=new Worker(URL.createObjectURL(new Blob([KK_WORKER],{type:'text/javascript'})),{type:'module'})}catch(e){return rej(e)}
+    KK.worker=w;const prog={};const n=$('voiceNote');
+    w.onmessage=e=>{const m=e.data;
+      if(m.type==='progress'){prog[m.file]=[m.loaded||0,m.total||0];let a=0,b=0;for(const[x,y]of Object.values(prog)){a+=x;b+=y}if(b)n.textContent=`Downloading the natural voice model (one time): ${Math.round(a/b*100)}% of ${Math.round(b/1048576)} MB…`}
+      else if(m.type==='ready'){KK.ready=true;n.textContent='Natural voices ready. They run on this device, free.';res()}
+      else if(m.type==='audio'){const c=KK.cb[m.id];delete KK.cb[m.id];c&&c.ok(m)}
+      else if(m.type==='error'){if(m.id!=null&&KK.cb[m.id]){const c=KK.cb[m.id];delete KK.cb[m.id];c.no(new Error(m.msg))}else rej(new Error(m.msg))}};
+    w.onerror=e=>{e.preventDefault&&e.preventDefault();rej(new Error(e.message||'worker failed'))};
+    w.postMessage({type:'load'})}).catch(e=>{KK.loading=null;KK.failed=true;$('voiceNote').textContent="Natural voices couldn't load here ("+e.message+"). Using the default voice.";throw e});
+  return KK.loading}
+function wavUrl(pcm,sr){const n=pcm.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,pcm[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+// Make (or reuse) the audio for a line. Free and local, so the app also pre-makes lines it is about to need.
+function kkFetch(text,voice){const key=voice+'|'+S.rate+'|'+text;if(KK.cache.has(key))return KK.cache.get(key);
+  const p=kkLoad().then(()=>new Promise((ok,no)=>{const id=++KK.n;KK.cb[id]={ok,no};KK.worker.postMessage({type:'gen',id,text,voice,speed:S.rate})})).then(m=>wavUrl(m.pcm,m.sr));
+  p.catch(()=>KK.cache.delete(key));
+  if(KK.cache.size>=120){const[k,u]=KK.cache.entries().next().value;KK.cache.delete(k);u.then(x=>{try{URL.revokeObjectURL(x)}catch(e){}},()=>{})}
+  KK.cache.set(key,p);return p}
+function kkPrefetch(texts){if(!S.voice.startsWith('kk:')||KK.failed)return;for(const t of texts)if(t)kkFetch(String(t).slice(0,1900),S.voice.slice(3)).catch(()=>{})}
+const AP={el:null,done:null};
+function player(){if(!AP.el){AP.el=new Audio();AP.el.preload='auto'}return AP.el}
+function audioUnlock(){try{const a=player();if(a.src)return;a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';const p=a.play();p&&p.catch&&p.catch(()=>{})}catch(e){}}
+function playUrl(url){return new Promise((res,rej)=>{const a=player();AP.done=res;a.onended=()=>{AP.done=null;res()};a.onerror=()=>{AP.done=null;rej(new Error('playback'))};a.src=url;const p=a.play();if(p&&p.catch)p.catch(e=>{AP.done=null;rej(e)})})}
+function audioStop(){if(AP.el&&AP.done){try{AP.el.pause()}catch(e){}const d=AP.done;AP.done=null;d()}}
 /* ---------- speech out ---------- */
 async function say(text){text=String(text).slice(0,1900);if(!text)return;
-  if(S.voice.startsWith('el:')&&!V.elFailed){try{return await elSpeak(text,S.voice.slice(3))}catch(e){if(e&&e.name==='AbortError')return;V.elFailed=true;$('voiceNote').textContent='ElevenLabs failed ('+e.message+'); using the default voice for now. Pick the voice again to retry.'}}
+  if(S.voice.startsWith('kk:')&&!KK.failed){const id=run;try{const url=await kkFetch(text,S.voice.slice(3));if(id!==run)return;return await playUrl(url)}catch(e){if(id!==run)return}}
   return sayBuiltin(text)}
 function sayBuiltin(text){
   if(NB)return new Promise(r=>{const id=++NAT.n;NAT.cb[id]=r;npost({type:'speak',id,text,rate:S.rate,voice:S.voice.startsWith('ios:')?S.voice.slice(4):''});setTimeout(r,8000+text.length*150/S.rate)});
   if(ctts)return ctts.speak(text,{rate:S.rate,language:'en',...(S.voice.startsWith('claude:')?{voice:S.voice.slice(7)}:{})}).catch(e=>{if(e&&e.code==='not_granted'){ctts=null;return say(text)}});
   if(!('speechSynthesis'in window))return Promise.resolve();
   return new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=S.rate;u.lang='en-US';if(S.voice.startsWith('dev:')){const v=speechSynthesis.getVoices().find(x=>x.name===S.voice.slice(4));if(v)u.voice=v}u.onend=u.onerror=()=>r();speechSynthesis.speak(u);setTimeout(r,3000+text.length*110/S.rate)})}
-function hush(){elStop();if(NB)npost({type:'stopSpeak'});try{ctts&&ctts.stop()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
+function hush(){audioStop();if(NB)npost({type:'stopSpeak'});try{ctts&&ctts.stop()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
 
 /* ---------- speech in ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -347,7 +362,7 @@ function reveal(ok,label){$('ans').className='ans show '+(ok===true?'good':ok===
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const within=(p,ms)=>Promise.race([p,wait(ms).then(()=>{throw new Error('timeout')})]);
 async function next(){commit();S.cur=pick();showCard();counts();if(!S.cur){setState('done');await say(`Deck finished. ${S.right} right, ${S.wrong} missed along the way.`);return}await ask()}
-async function ask(){const id=++run;setState('asking');$('ans').className='ans';await say(spoken(S.cur.q));if(id!==run)return;setState('waiting');if(S.auto&&canListen())answer(true)}
+async function ask(){kkPrefetch([spoken(S.cur.q),'Correct.','Not quite. The answer is: '+S.cur.a]);const id=++run;setState('asking');$('ans').className='ans';await say(spoken(S.cur.q));if(id!==run)return;setState('waiting');if(S.auto&&canListen())answer(true)}
 async function answer(auto){if(!S.cur)return;if(!canListen()){reveal(null,'Answer');setState('waiting','Did you get it? Tap right or wrong.');return}
   hush();const id=++run;setState('listening');const said=await listen(auto);if(id!==run)return;if(said==null){setState('waiting');return}
   $('heard').textContent=said;S.cur.said=said;const n=norm(said),cmd=command(n);
@@ -412,7 +427,7 @@ async function toggleDrive(){const ms=NB?null:navigator.mediaSession;if(NB)npost
   S.auto=true;$('auto').checked=true;document.body.classList.add('driving');$('drive').setAttribute('aria-pressed','true');$('drive').textContent='Stop driving mode';
   if(S.state==='idle')bigTap()}
 
-function bigTap(){const s=S.state;if(S.voice.startsWith('el:'))elUnlock();$('ncForm').hidden=true;
+function bigTap(){const s=S.state;if(S.voice.startsWith('kk:'))audioUnlock();$('ncForm').hidden=true;
   if(s==='idle'||s==='done'){if(s==='done')S.cards.forEach(c=>c.st='new');S.right=S.wrong=0;S.autoFail=false;return next()}
   if(s==='asking'||s==='waiting')return answer(false);if(s==='listening'||s==='creating')return stopListening();
   if(s==='result'){run++;hush();next()}}
@@ -458,11 +473,10 @@ bindBox('auto','auto');bindBox('lessonOn','lessonOn');bindBox('lessonVid','lesso
 $('strict').value=S.strict;$('strict').onchange=e=>{S.strict=e.target.value;LS.set('strict',S.strict)};
 $('relearn').value=String(S.relearn);$('relearn').onchange=e=>{S.relearn=+e.target.value;LS.set('relearn',S.relearn)};
 $('rate').value=S.rate;$('rate').oninput=e=>{S.rate=+e.target.value;LS.set('rate',S.rate);try{ctts&&ctts.setRate(S.rate)}catch(x){}};
-$('voiceSel').onchange=e=>{S.voice=e.target.value;LS.set('voice',S.voice);V.elFailed=false;$('voiceNote').textContent=S.voice.startsWith('el:')&&V.elSource==='key'?'Each spoken line uses your ElevenLabs credits.':''};
-$('voiceTest').onclick=()=>{hush();if(S.voice.startsWith('el:'))elUnlock();say('Hi! This is how I will read your cards.')};
-$('elRow').hidden=!canEmbed;$('elKey').value=S.elKey;$('elKey').onchange=e=>{S.elKey=e.target.value.trim();LS.set('elKey',S.elKey);loadElevenVoices()};
+$('voiceSel').onchange=e=>{S.voice=e.target.value;LS.set('voice',S.voice);KK.failed=false;$('voiceNote').textContent='';if(S.voice.startsWith('kk:'))kkLoad().catch(()=>{})};
+$('voiceTest').onclick=()=>{hush();if(S.voice.startsWith('kk:'))audioUnlock();say('Hi! This is how I will read your cards.')};
 try{if(window.speechSynthesis){loadDeviceVoices();speechSynthesis.addEventListener('voiceschanged',loadDeviceVoices)}}catch(e){}
-if(NB)npost({type:'voices'});loadElevenVoices();renderVoices();
+if(NB)npost({type:'voices'});renderVoices();if(S.voice.startsWith('kk:')&&canNatural())kkLoad().catch(()=>{});
 $('keyRow').hidden=!canEmbed;$('apiKey').value=S.key;$('apiKey').onchange=e=>{S.key=e.target.value.trim();LS.set('key',S.key)};
 window.addEventListener('pagehide',()=>commit(true));mineNote();
 

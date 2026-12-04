@@ -13,21 +13,19 @@ Voice commands: **"repeat"**, **"skip"**, **"I don't know"**, **"new card"**. Dr
 
 ## Voices
 
-Settings → **Voice** lets each person pick how cards are read:
+Settings → **Voice**. Everything is free; there is no paid voice service.
 
-- **Built-in voices:** the browser's voices on a computer, the iPhone's voices in the app (download *Enhanced* ones in iOS Settings → Accessibility → Spoken Content → Voices), or Claude's voices on the Claude-hosted page.
-- **ElevenLabs voices**, two ways:
-  - **Your own key:** paste an ElevenLabs API key in Settings. It stays in that browser and pays from that account.
-  - **Server key (Vercel):** set `ELEVENLABS_API_KEY` in the Vercel project's environment variables. Everyone on the site then gets ElevenLabs voices with no key of their own, paid from yours. The key never reaches the browser; `api/tts.js` only accepts requests from the site's own pages and caps each line at 600 characters.
+- **Natural voices (recommended on computers):** 13 voices from the open-source [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) model (Apache-2.0), run on the device in a background worker through [kokoro-js](https://www.npmjs.com/package/kokoro-js). The model downloads once and is then cached by the browser. While you answer, the app pre-makes the next lines ("Correct." and the answer) so there is no wait. Slower on phones.
+- **iPhone voices (recommended in the iPhone app):** the phone's own voices. Download *Enhanced* or *Premium* ones in iOS Settings → Accessibility → Spoken Content → Voices.
+- **Browser voices** on a computer, or **Claude's voices** on the Claude-hosted page.
 
-Speech uses `eleven_flash_v2_5` (ElevenLabs' fastest model). Lines are cached, so "repeat" and stock phrases don't spend credits twice. If ElevenLabs fails, the app says so and keeps going with the default voice.
+If natural voices can't load (offline, blocked network), the app says so and uses the default voice.
 
 ## What's in this repo
 
 | Path | What it is |
 |---|---|
 | `index.html` | The whole web app (single file). **This is the source of truth.** Vercel serves it. |
-| `api/` | Vercel serverless functions that proxy ElevenLabs (`/api/voices`, `/api/tts`) when `ELEVENLABS_API_KEY` is set. |
 | `vendor/` | JSZip, sql.js (asm build) and fzstd, used to read `.apkg` files offline. The page falls back to CDNs if these are missing. |
 | `anki-addon/recall_aloud/` | Anki desktop add-on. Tools → Recall Aloud opens the app in your browser, wired to your collection (due cards, real reviews, add cards, import shared decks). Localhost only, token-protected. |
 | `ios/` | Xcode project for the iPhone app: a native shell around the same web app, with iOS speech recognition, iOS voices, background audio, and lock-screen / CarPlay-style remote controls. |
@@ -37,7 +35,7 @@ Speech uses `eleven_flash_v2_5` (ElevenLabs' fastest model). Lines are cached, s
 
 ## Web (Vercel)
 
-Import the repo in Vercel with the defaults (no framework, no build command, root directory `/`). Optionally add the `ELEVENLABS_API_KEY` environment variable for shared ElevenLabs voices (see Voices). `.vercelignore` keeps the add-on, iOS project and tests off the site. Voice input needs https, which Vercel provides. Best in Chrome; on iPhone use the app below for full hands-free mode.
+Import the repo in Vercel with the defaults (no framework, no build command, root directory `/`). `.vercelignore` keeps the add-on, iOS project and tests off the site. Voice input needs https, which Vercel provides. Best in Chrome; on iPhone use the app below for full hands-free mode.
 
 ## Anki add-on
 

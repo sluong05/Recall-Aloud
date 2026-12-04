@@ -4,3 +4,4 @@ tests
 scripts
 dist
 node_modules
+package.json
