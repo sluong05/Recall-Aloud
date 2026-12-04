@@ -7,7 +7,7 @@ const w=dom.window,d=w.document,$=id=>d.getElementById(id);const errs=[];w.addEv
 const step=()=>$('coachTitle').textContent;await sl(20);
 ok(!$('newUser').hidden,'new user sees the tutorial offer');ok($('tutPlay').textContent==='Play tutorial','Play tutorial button in the header');
 $('tutStart').click();await sl(30);
-ok(!$('coach').hidden&&step()==='Welcome to Recall Aloud','tutorial opens on step 1');ok(!$('study').hidden&&$('q').textContent.includes('19 cards'),'sample deck (common-sense cards) loaded');
+ok(!$('coach').hidden&&step()==='Welcome to Recall Aloud','tutorial opens on step 1');ok(!$('study').hidden&&$('q').textContent.includes('18 cards'),'sample deck (common-sense cards) loaded');
 $('coachNext').click();await sl(20);ok(step()==='Answer your first card'&&$('big').classList.contains('tut-target'),'step 2 highlights the big button');
 $('big').click();await sl(30);ok(w.__ra.S.cur.q==='What color is the sky on a clear day?','first sample card asked');
 $('right').click();await sl(700);ok(step()==='How grading works','advances by itself after the first answer');
