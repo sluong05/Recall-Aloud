@@ -140,7 +140,11 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
     <label class="inline"><input type="checkbox" id="explainOn"> When I miss a card with no lesson, explain it with AI</label>
     <label id="keyRow">Anthropic API key for explanations (stays in this browser)<input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-…"></label>
     <label>Speaking speed <input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
+    <label>Voice<select id="voiceSel" aria-label="Voice"></select></label>
+    <div class="bar" style="align-self:end"><button type="button" id="voiceTest">Test voice</button></div>
+    <label id="elRow">ElevenLabs API key (optional, stays in this browser)<input type="password" id="elKey" autocomplete="off" placeholder="sk_…"></label>
   </div>
+  <p class="note" id="voiceNote"></p>
   <p class="note">Say "repeat", "skip", "I don't know" or "new card" at any time. Space = answer / next. In driving mode, earbud or steering-wheel buttons work: play/pause answers, next skips, previous repeats.</p>
   <div class="bar"><button id="copyMine">Copy cards I made</button><span class="note" id="mineNote"></span></div>
   <p class="note" id="micNote"></p></details>
@@ -153,9 +157,9 @@ const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem('ra:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ra:'+k,JSON.stringify(v))}catch(e){}}};
 const RA=(window.RA&&window.RA.addon)?window.RA:null;
 const S={all:[],cards:[],cur:null,pend:null,state:'idle',src:'file',name:'',rate:LS.get('rate',1),strict:LS.get('strict','normal'),auto:LS.get('auto',true),relearn:LS.get('relearn',3),right:0,wrong:0,autoFail:false,srBroken:false,
-  lessonOn:LS.get('lessonOn',true),lessonVid:LS.get('lessonVid',false),explainOn:LS.get('explainOn',true),key:'',mine:LS.get('mine',[]),addonDeck:''};
+  lessonOn:LS.get('lessonOn',true),lessonVid:LS.get('lessonVid',false),explainOn:LS.get('explainOn',true),key:'',mine:LS.get('mine',[]),addonDeck:'',voice:LS.get('voice',''),elKey:''};
 const canEmbed=(()=>{try{return window.self===window.top}catch(e){return false}})();
-if(canEmbed)S.key=LS.get('key','');
+if(canEmbed){S.key=LS.get('key','');S.elKey=LS.get('elKey','')}
 const TH={lenient:.55,normal:.72,strict:.9};
 let ctts=null,cdict=null,csample=null,run=0,L=null,drive=null;
 
@@ -242,14 +246,53 @@ window.__raNative={done(id){const c=NAT.cb[id];delete NAT.cb[id];c&&c()},
   final(t){if(L&&L.kind==='native'){L.fin=t;L.part='';$('heard').textContent=txt(L)}},
   ended(){if(L&&L.kind==='native')listenDone(txt(L))},
   denied(){NAT.denied=true;micNote();if(L&&L.kind==='native')listenDone(null)},
+  voices(list){V.ios=(list||[]).map(v=>({id:String(v.id),name:String(v.name)+(v.q==='enhanced'?' (Enhanced)':'')}));renderVoices()},
   remote(a){if(a==='next')skipCard();else if(a==='prev'){S.cur&&ask()}else bigTap()}};
+/* ---------- voices: device, Claude, iPhone, ElevenLabs ---------- */
+// S.voice is '' (default) or 'dev:<name>' | 'claude:<id>' | 'ios:<identifier>' | 'el:<voice_id>'
+const V={dev:[],ios:[],el:[],elSource:'',elFailed:false};
+const EL={cache:new Map(),el:null,done:null};
+const elSpeed=()=>Math.min(1.2,Math.max(0.7,S.rate));
+function loadDeviceVoices(){try{V.dev=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^en/i.test(v.lang)).map(v=>({id:v.name,name:v.name+' ('+v.lang+')'}))}catch(e){V.dev=[]}renderVoices()}
+async function loadElevenVoices(){V.el=[];V.elSource='';const n=$('voiceNote');
+  try{let j;if(S.elKey){const r=await fetch('https://api.elevenlabs.io/v2/voices?page_size=100&sort=name',{headers:{'xi-api-key':S.elKey}});if(!r.ok)throw new Error(r.status===401?'that API key was rejected':'ElevenLabs error '+r.status);j=await r.json();V.elSource='key'}
+    else if(location.protocol.startsWith('http')&&!RA&&canEmbed){const r=await fetch('/api/voices');if(!r.ok)return renderVoices();j=await r.json();V.elSource='server'}else return renderVoices();
+    V.el=(j.voices||[]).map(v=>({id:String(v.voice_id),name:String(v.name)+(v.labels&&v.labels.accent?' · '+v.labels.accent:'')+(v.labels&&v.labels.gender?' · '+v.labels.gender:'')}));
+    n.textContent=V.el.length?`${V.el.length} ElevenLabs voices loaded.`+(V.elSource==='key'?' Each spoken line uses your ElevenLabs credits.':''):''}
+  catch(e){n.textContent='Could not load ElevenLabs voices: '+e.message}
+  renderVoices()}
+function renderVoices(){const sel=$('voiceSel');if(!sel)return;const g=[];
+  const opt=(v,label)=>`<option value="${esc(v)}">${esc(label)}</option>`;
+  let base=[opt('','Default voice')];
+  if(NB&&V.ios.length)g.push(['iPhone voices',V.ios.map(v=>opt('ios:'+v.id,v.name))]);
+  else if(ctts)g.push(['Claude voices',['buttery','airy','glassy','rounded'].map(v=>opt('claude:'+v,v[0].toUpperCase()+v.slice(1)))]);
+  if(!NB&&V.dev.length)g.push(['This device',V.dev.map(v=>opt('dev:'+v.id,v.name))]);
+  if(V.el.length)g.push(['ElevenLabs',V.el.map(v=>opt('el:'+v.id,v.name))]);
+  sel.innerHTML=base.join('')+g.map(([l,o])=>`<optgroup label="${esc(l)}">${o.join('')}</optgroup>`).join('');
+  sel.value=S.voice;if(sel.value!==S.voice&&!/^(el|ios|dev):/.test(S.voice))sel.value=''}
+async function elFetch(text,id){const key=id+'|'+elSpeed()+'|'+text;if(EL.cache.has(key))return EL.cache.get(key);
+  const body={text,model_id:'eleven_flash_v2_5'};if(elSpeed()!==1)body.voice_settings={speed:elSpeed()};
+  const r=V.elSource==='server'||!S.elKey?await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,voice_id:id})})
+    :await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`,{method:'POST',headers:{'xi-api-key':S.elKey,'Content-Type':'application/json',Accept:'audio/mpeg'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error('ElevenLabs '+r.status);
+  const url=URL.createObjectURL(await r.blob());
+  if(EL.cache.size>=80){const[k,u]=EL.cache.entries().next().value;EL.cache.delete(k);try{URL.revokeObjectURL(u)}catch(e){}}
+  EL.cache.set(key,url);return url}
+function elPlayer(){if(!EL.el){EL.el=new Audio();EL.el.preload='auto'}return EL.el}
+function elUnlock(){try{const a=elPlayer();if(a.src)return;a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';const p=a.play();p&&p.catch&&p.catch(()=>{})}catch(e){}}
+function elSpeak(text,id){return elFetch(text,id).then(url=>new Promise((res,rej)=>{const a=elPlayer();EL.done=res;a.onended=()=>{EL.done=null;res()};a.onerror=()=>{EL.done=null;rej(new Error('playback'))};a.src=url;
+  try{a.playbackRate=1}catch(e){}const p=a.play();if(p&&p.catch)p.catch(e=>{EL.done=null;rej(e)})}))}
+function elStop(){if(EL.el&&EL.done){try{EL.el.pause()}catch(e){}const d=EL.done;EL.done=null;d()}}
 /* ---------- speech out ---------- */
-function say(text){text=String(text).slice(0,1900);if(!text)return Promise.resolve();
-  if(NB)return new Promise(r=>{const id=++NAT.n;NAT.cb[id]=r;npost({type:'speak',id,text,rate:S.rate});setTimeout(r,8000+text.length*150/S.rate)});
-  if(ctts)return ctts.speak(text,{rate:S.rate,language:'en'}).catch(e=>{if(e&&e.code==='not_granted'){ctts=null;return say(text)}});
+async function say(text){text=String(text).slice(0,1900);if(!text)return;
+  if(S.voice.startsWith('el:')&&!V.elFailed){try{return await elSpeak(text,S.voice.slice(3))}catch(e){if(e&&e.name==='AbortError')return;V.elFailed=true;$('voiceNote').textContent='ElevenLabs failed ('+e.message+'); using the default voice for now. Pick the voice again to retry.'}}
+  return sayBuiltin(text)}
+function sayBuiltin(text){
+  if(NB)return new Promise(r=>{const id=++NAT.n;NAT.cb[id]=r;npost({type:'speak',id,text,rate:S.rate,voice:S.voice.startsWith('ios:')?S.voice.slice(4):''});setTimeout(r,8000+text.length*150/S.rate)});
+  if(ctts)return ctts.speak(text,{rate:S.rate,language:'en',...(S.voice.startsWith('claude:')?{voice:S.voice.slice(7)}:{})}).catch(e=>{if(e&&e.code==='not_granted'){ctts=null;return say(text)}});
   if(!('speechSynthesis'in window))return Promise.resolve();
-  return new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=S.rate;u.lang='en-US';u.onend=u.onerror=()=>r();speechSynthesis.speak(u);setTimeout(r,3000+text.length*110/S.rate)})}
-function hush(){if(NB)npost({type:'stopSpeak'});try{ctts&&ctts.stop()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
+  return new Promise(r=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=S.rate;u.lang='en-US';if(S.voice.startsWith('dev:')){const v=speechSynthesis.getVoices().find(x=>x.name===S.voice.slice(4));if(v)u.voice=v}u.onend=u.onerror=()=>r();speechSynthesis.speak(u);setTimeout(r,3000+text.length*110/S.rate)})}
+function hush(){elStop();if(NB)npost({type:'stopSpeak'});try{ctts&&ctts.stop()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
 
 /* ---------- speech in ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -369,7 +412,7 @@ async function toggleDrive(){const ms=NB?null:navigator.mediaSession;if(NB)npost
   S.auto=true;$('auto').checked=true;document.body.classList.add('driving');$('drive').setAttribute('aria-pressed','true');$('drive').textContent='Stop driving mode';
   if(S.state==='idle')bigTap()}
 
-function bigTap(){const s=S.state;$('ncForm').hidden=true;
+function bigTap(){const s=S.state;if(S.voice.startsWith('el:'))elUnlock();$('ncForm').hidden=true;
   if(s==='idle'||s==='done'){if(s==='done')S.cards.forEach(c=>c.st='new');S.right=S.wrong=0;S.autoFail=false;return next()}
   if(s==='asking'||s==='waiting')return answer(false);if(s==='listening'||s==='creating')return stopListening();
   if(s==='result'){run++;hush();next()}}
@@ -415,11 +458,16 @@ bindBox('auto','auto');bindBox('lessonOn','lessonOn');bindBox('lessonVid','lesso
 $('strict').value=S.strict;$('strict').onchange=e=>{S.strict=e.target.value;LS.set('strict',S.strict)};
 $('relearn').value=String(S.relearn);$('relearn').onchange=e=>{S.relearn=+e.target.value;LS.set('relearn',S.relearn)};
 $('rate').value=S.rate;$('rate').oninput=e=>{S.rate=+e.target.value;LS.set('rate',S.rate);try{ctts&&ctts.setRate(S.rate)}catch(x){}};
+$('voiceSel').onchange=e=>{S.voice=e.target.value;LS.set('voice',S.voice);V.elFailed=false;$('voiceNote').textContent=S.voice.startsWith('el:')&&V.elSource==='key'?'Each spoken line uses your ElevenLabs credits.':''};
+$('voiceTest').onclick=()=>{hush();if(S.voice.startsWith('el:'))elUnlock();say('Hi! This is how I will read your cards.')};
+$('elRow').hidden=!canEmbed;$('elKey').value=S.elKey;$('elKey').onchange=e=>{S.elKey=e.target.value.trim();LS.set('elKey',S.elKey);loadElevenVoices()};
+try{if(window.speechSynthesis){loadDeviceVoices();speechSynthesis.addEventListener('voiceschanged',loadDeviceVoices)}}catch(e){}
+if(NB)npost({type:'voices'});loadElevenVoices();renderVoices();
 $('keyRow').hidden=!canEmbed;$('apiKey').value=S.key;$('apiKey').onchange=e=>{S.key=e.target.value.trim();LS.set('key',S.key)};
 window.addEventListener('pagehide',()=>commit(true));mineNote();
 
 if(RA)addonInit();else{const last=LS.get('last',null);if(last&&last.cards&&last.cards.length){S.src='file';start(last.cards,last.name,true)}}
-if(window.claude&&claude.use){claude.use('tts').then(t=>{ctts=t}).catch(()=>{});claude.use('sample').then(s=>{csample=s}).catch(()=>{});
+if(window.claude&&claude.use){claude.use('tts').then(t=>{ctts=t;renderVoices()}).catch(()=>{});claude.use('sample').then(s=>{csample=s}).catch(()=>{});
   claude.use('dictation').then(d=>{cdict=d;if(!d)return micNote();
   d.onPartial(({text})=>{if(L&&L.kind==='claude'){L.part=text;$('heard').textContent=txt(L);bump(1800)}});
   d.onFinal(({text})=>{if(L&&L.kind==='claude'){L.fin+=' '+text;L.part='';$('heard').textContent=txt(L);bump(1300)}});

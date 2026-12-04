@@ -11,11 +11,23 @@
 
 Voice commands: **"repeat"**, **"skip"**, **"I don't know"**, **"new card"**. Driving mode: one big button, earbud / steering-wheel buttons (play/pause answers, next skips, previous repeats).
 
+## Voices
+
+Settings → **Voice** lets each person pick how cards are read:
+
+- **Built-in voices:** the browser's voices on a computer, the iPhone's voices in the app (download *Enhanced* ones in iOS Settings → Accessibility → Spoken Content → Voices), or Claude's voices on the Claude-hosted page.
+- **ElevenLabs voices**, two ways:
+  - **Your own key:** paste an ElevenLabs API key in Settings. It stays in that browser and pays from that account.
+  - **Server key (Vercel):** set `ELEVENLABS_API_KEY` in the Vercel project's environment variables. Everyone on the site then gets ElevenLabs voices with no key of their own, paid from yours. The key never reaches the browser; `api/tts.js` only accepts requests from the site's own pages and caps each line at 600 characters.
+
+Speech uses `eleven_flash_v2_5` (ElevenLabs' fastest model). Lines are cached, so "repeat" and stock phrases don't spend credits twice. If ElevenLabs fails, the app says so and keeps going with the default voice.
+
 ## What's in this repo
 
 | Path | What it is |
 |---|---|
 | `index.html` | The whole web app (single file). **This is the source of truth.** Vercel serves it. |
+| `api/` | Vercel serverless functions that proxy ElevenLabs (`/api/voices`, `/api/tts`) when `ELEVENLABS_API_KEY` is set. |
 | `vendor/` | JSZip, sql.js (asm build) and fzstd, used to read `.apkg` files offline. The page falls back to CDNs if these are missing. |
 | `anki-addon/recall_aloud/` | Anki desktop add-on. Tools → Recall Aloud opens the app in your browser, wired to your collection (due cards, real reviews, add cards, import shared decks). Localhost only, token-protected. |
 | `ios/` | Xcode project for the iPhone app: a native shell around the same web app, with iOS speech recognition, iOS voices, background audio, and lock-screen / CarPlay-style remote controls. |
@@ -25,7 +37,7 @@ Voice commands: **"repeat"**, **"skip"**, **"I don't know"**, **"new card"**. Dr
 
 ## Web (Vercel)
 
-Import the repo in Vercel with the defaults (no framework, no build command, root directory `/`). `.vercelignore` keeps the add-on, iOS project and tests off the site. Voice input needs https, which Vercel provides. Best in Chrome; on iPhone use the app below for full hands-free mode.
+Import the repo in Vercel with the defaults (no framework, no build command, root directory `/`). Optionally add the `ELEVENLABS_API_KEY` environment variable for shared ElevenLabs voices (see Voices). `.vercelignore` keeps the add-on, iOS project and tests off the site. Voice input needs https, which Vercel provides. Best in Chrome; on iPhone use the app below for full hands-free mode.
 
 ## Anki add-on
 

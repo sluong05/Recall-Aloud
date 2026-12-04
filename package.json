@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/sim.mjs && node tests/sim2.mjs && node tests/dev.mjs && node tests/apkg-offline.mjs tests/fixtures/sample-new-format.apkg && node tests/apkg-offline.mjs tests/fixtures/sample-legacy.apkg",
+    "test": "node tests/sim.mjs && node tests/sim2.mjs && node tests/dev.mjs && node tests/voices.mjs && node tests/api.mjs && node tests/apkg-offline.mjs tests/fixtures/sample-new-format.apkg && node tests/apkg-offline.mjs tests/fixtures/sample-legacy.apkg",
     "build:addon": "./scripts/build-addon.sh"
   },
   "devDependencies": {

@@ -38,7 +38,10 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         switch type {
         case "speak":
-            speak(body["text"] as? String ?? "", id: body["id"] as? Int ?? 0, rate: body["rate"] as? Double ?? 1)
+            speak(body["text"] as? String ?? "", id: body["id"] as? Int ?? 0, rate: body["rate"] as? Double ?? 1,
+                  voice: body["voice"] as? String ?? "")
+        case "voices":
+            sendVoices()
         case "stopSpeak":
             synth.stopSpeaking(at: .immediate)
         case "listen":
@@ -58,14 +61,29 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
 
     // MARK: Text to speech
 
-    private func speak(_ text: String, id: Int, rate: Double) {
+    private func speak(_ text: String, id: Int, rate: Double, voice: String) {
         activateSession()
         let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "en-US")
+        u.voice = (voice.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voice)) ?? AVSpeechSynthesisVoice(language: "en-US")
         let base = Double(AVSpeechUtteranceDefaultSpeechRate)
         u.rate = Float(min(max(base * rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
         utteranceIDs[ObjectIdentifier(u)] = id
         synth.speak(u)
+    }
+
+    /// English voices installed on the phone. Enhanced/Premium ones sound much better
+    /// (Settings > Accessibility > Spoken Content > Voices to download more).
+    private func sendVoices() {
+        let list: [[String: String]] = AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("en") }
+            .sorted { ($0.quality.rawValue, $0.name) > ($1.quality.rawValue, $1.name) }
+            .map { v in
+                ["id": v.identifier, "name": "\(v.name) (\(v.language))",
+                 "q": v.quality == .default ? "default" : "enhanced"]
+            }
+        guard let data = try? JSONSerialization.data(withJSONObject: list),
+              let json = String(data: data, encoding: .utf8) else { return }
+        js("window.__raNative.voices(\(json))")
     }
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finished(u) }
