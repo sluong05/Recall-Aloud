@@ -27,6 +27,7 @@ struct WebContainer: UIViewRepresentable {
         if #available(iOS 16.4, *) { webView.isInspectable = true }  // Safari > Develop to debug
         #endif
         context.coordinator.bridge.webView = webView
+        context.coordinator.webView = webView
 
         if let url = Bundle.main.url(forResource: "index", withExtension: "html") {
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -40,6 +41,36 @@ struct WebContainer: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let bridge = NativeBridge()
+        weak var webView: WKWebView?
+        private var pageLoaded = false
+        private var pendingDecks: [URL] = []
+
+        override init() {
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(openDeck(_:)), name: .raOpenDeck, object: nil)
+        }
+
+        // MARK: Decks opened from Files / AirDrop / "Open in Recall Aloud"
+
+        @objc private func openDeck(_ note: Notification) {
+            guard let url = note.object as? URL else { return }
+            if pageLoaded { deliver(url) } else { pendingDecks.append(url) }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            pageLoaded = true
+            let urls = pendingDecks
+            pendingDecks.removeAll()
+            urls.forEach(deliver)
+        }
+
+        private func deliver(_ url: URL) {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { return }
+            let name = (try? JSONEncoder().encode(url.lastPathComponent)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"deck.apkg\""
+            webView?.evaluateJavaScript("window.__raNative.openFile(\(name), '\(data.base64EncodedString())')", completionHandler: nil)
+        }
 
         // Links to other sites (AnkiWeb, Khan Academy) open in Safari.
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

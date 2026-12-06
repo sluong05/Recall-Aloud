@@ -265,6 +265,7 @@ window.__raNative={done(id){const c=NAT.cb[id];delete NAT.cb[id];c&&c()},
   ended(){if(L&&L.kind==='native')listenDone(txt(L))},
   denied(){NAT.denied=true;micNote();if(L&&L.kind==='native')listenDone(null)},
   voices(list){V.ios=(list||[]).map(v=>({id:String(v.id),name:String(v.name)+(v.q==='enhanced'?' (Enhanced)':'')}));renderVoices()},
+  openFile(name,b64){try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);loadFile(new File([u],name))}catch(e){note('Could not open '+name+': '+e.message)}},
   remote(a){if(a==='next')skipCard();else if(a==='prev'){S.cur&&ask()}else bigTap()}};
 /* ---------- voices: device, Claude, iPhone, natural (Kokoro, on-device) ---------- */
 // S.voice is '' (default) or 'dev:<name>' | 'claude:<id>' | 'ios:<identifier>' | 'kk:<kokoro voice>'
