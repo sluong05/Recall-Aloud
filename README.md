@@ -51,10 +51,15 @@ Then in Anki: **Tools → Add-ons → Install from file…** → `dist/recall_al
 ## iPhone app (Xcode)
 
 1. Open `ios/RecallAloud.xcodeproj` (Xcode 16 or newer).
-2. Select the **RecallAloud** target → *Signing & Capabilities* → pick your **Team** (change the bundle id `com.sluong05.RecallAloud` if needed).
-3. Run on your iPhone. iOS will ask for microphone and speech-recognition permission the first time you answer.
+2. Xcode → Settings → Accounts: add your Apple ID (a free one works).
+3. Select the **RecallAloud** target → *Signing & Capabilities* → pick your **Team** (your name, "Personal Team"). If Xcode says the bundle id is taken, change `com.sluong05.RecallAloud` to something unique.
+4. Plug in the iPhone, unlock it, tap **Trust**, pick it as the run destination at the top of Xcode, and press Run (⌘R).
+5. First time only, on the iPhone: turn on Settings → Privacy & Security → **Developer Mode** (it restarts), and trust your profile in Settings → General → **VPN & Device Management**.
+6. iOS asks for microphone and speech-recognition permission the first time you answer.
 
-The app bundles `ios/RecallAloud/Web/` (copied by `scripts/sync-web.sh`). Decks are imported from `.apkg` files (Files app, AirDrop, iCloud). AnkiMobile doesn't let other apps read or write its cards, so on iPhone results are not written back to Anki; use the desktop add-on for that.
+With a free Apple ID the app stops opening after 7 days; plug in and press Run again to renew it. A paid developer account makes it last a year.
+
+The app bundles `ios/RecallAloud/Web/` (copied by `scripts/sync-web.sh`). Import decks with the in-app file picker, or open an `.apkg` / `.colpkg` from Files, AirDrop or the share sheet and choose **Recall Aloud**. AnkiMobile doesn't let other apps read or write its cards, so on iPhone results are not written back to Anki; use the desktop add-on for that.
 
 ## Limits worth knowing
 
