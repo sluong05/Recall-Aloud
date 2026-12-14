@@ -267,6 +267,8 @@ window.__raNative={done(id){const c=NAT.cb[id];delete NAT.cb[id];c&&c()},
   voices(list){V.ios=(list||[]).map(v=>({id:String(v.id),name:String(v.name)+(v.q==='enhanced'?' (Enhanced)':''),group:String(v.group||'iPhone voices')}));
     // The web build's Kokoro runs in the browser; the app has its own on-device copy, so move the pick across.
     if(S.voice.startsWith('kk:')&&V.ios.some(v=>v.id==='kokoro:'+S.voice.slice(3))){S.voice='ios:kokoro:'+S.voice.slice(3);LS.set('voice',S.voice)}
+    // A voice the app no longer offers (e.g. an Apple voice trimmed from the list) goes back to the default.
+    if(S.voice.startsWith('ios:')&&V.ios.length&&!V.ios.some(v=>'ios:'+v.id===S.voice)){S.voice='';LS.set('voice','')}
     renderVoices()},
   voiceStatus(t){$('voiceNote').textContent=String(t||'')},
   voiceReady(id){if(S.voice==='ios:'+id){hush();say(PREVIEW)}},

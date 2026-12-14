@@ -61,4 +61,8 @@ const NATIVE_LIST=[{id:'kokoro:af_heart',name:'Heart · US, female (126 MB downl
  ok(posted.some(m=>m.type==='speak'&&m.voice==='piper:en_US-lessac-medium'&&/Heparin/.test(m.text)),'iOS: cards read with the Piper voice');
  const del=d.getElementById('voiceDel');del.click();ok(!posted.some(m=>m.type==='removeVoices'),'iOS: remove needs a second tap');del.click();
  ok(posted.some(m=>m.type==='removeVoices'),'iOS: second tap removes downloaded voices')}
+{let W;const dom=new (await import('jsdom')).JSDOM(html,{runScripts:'dangerously',url:'https://app.example/',beforeParse(w){W=w;w.localStorage.setItem('ra:voice',JSON.stringify('ios:com.apple.voice.compact.en-US.Fred'));
+   w.URL.createObjectURL=()=>'blob:x';w.fetch=async()=>({ok:false,status:404,json:async()=>({})});
+   w.webkit={messageHandlers:{ra:{postMessage(m){if(m.type==='voices')setTimeout(()=>W.__raNative.voices(NATIVE_LIST),1)}}}}}});
+ await sl(30);ok(dom.window.document.getElementById('voiceSel').value===''&&JSON.parse(dom.window.localStorage.getItem('ra:voice'))==='','iOS: a voice no longer offered falls back to the default')}
 process.exit(fail?1:0);
