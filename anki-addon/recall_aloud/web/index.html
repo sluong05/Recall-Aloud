@@ -154,7 +154,7 @@ body.tut{padding-bottom:240px}
     <label id="keyRow">Anthropic API key for explanations (stays in this browser)<input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-…"></label>
     <label>Speaking speed <input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
     <label>Voice<select id="voiceSel" aria-label="Voice"></select></label>
-    <div class="bar" style="align-self:end"><button type="button" id="voiceTest">Test voice</button></div>
+    <div class="bar" style="align-self:end"><button type="button" id="voiceTest">Test voice</button><button type="button" id="voiceDel" hidden>Remove downloaded voices</button></div>
 
   </div>
   <p class="note" id="voiceNote"></p>
@@ -264,12 +264,22 @@ window.__raNative={done(id){const c=NAT.cb[id];delete NAT.cb[id];c&&c()},
   final(t){if(L&&L.kind==='native'){L.fin=t;L.part='';$('heard').textContent=txt(L)}},
   ended(){if(L&&L.kind==='native')listenDone(txt(L))},
   denied(){NAT.denied=true;micNote();if(L&&L.kind==='native')listenDone(null)},
-  voices(list){V.ios=(list||[]).map(v=>({id:String(v.id),name:String(v.name)+(v.q==='enhanced'?' (Enhanced)':'')}));renderVoices()},
+  voices(list){V.ios=(list||[]).map(v=>({id:String(v.id),name:String(v.name)+(v.q==='enhanced'?' (Enhanced)':''),group:String(v.group||'iPhone voices')}));
+    // The web build's Kokoro runs in the browser; the app has its own on-device copy, so move the pick across.
+    if(S.voice.startsWith('kk:')&&V.ios.some(v=>v.id==='kokoro:'+S.voice.slice(3))){S.voice='ios:kokoro:'+S.voice.slice(3);LS.set('voice',S.voice)}
+    renderVoices()},
+  voiceStatus(t){$('voiceNote').textContent=String(t||'')},
+  voiceReady(id){if(S.voice==='ios:'+id){hush();say(PREVIEW)}},
+  voiceStorage(mb){const b=$('voiceDel');if(!b)return;b.hidden=!(mb>0);b.dataset.armed='';b.textContent='Remove downloaded voices ('+mb+' MB)'},
   openFile(name,b64){try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);loadFile(new File([u],name))}catch(e){note('Could not open '+name+': '+e.message)}},
   remote(a){if(a==='next')skipCard();else if(a==='prev'){S.cur&&ask()}else bigTap()}};
 /* ---------- voices: device, Claude, iPhone, natural (Kokoro, on-device) ---------- */
 // S.voice is '' (default) or 'dev:<name>' | 'claude:<id>' | 'ios:<identifier>' | 'kk:<kokoro voice>'
 // Natural voices use the open Kokoro-82M model (Apache-2.0), run in a Web Worker on this device: free, no account.
+// In the iPhone app, 'ios:kokoro:<voice>' and 'ios:piper:<voice>' are native sherpa-onnx voices (Kokoro and Piper),
+// listed by the app with Apple's voices; Apple's voice is the fallback while one downloads.
+const PREVIEW='Hi! This is how I will read your cards.';
+const nativeNatural=v=>/^ios:(kokoro|piper):/.test(v);
 const KK_VOICES=[['af_heart','Heart','US, female'],['af_bella','Bella','US, female'],['af_nicole','Nicole','US, female, soft'],['bf_emma','Emma','UK, female'],['af_aoede','Aoede','US, female'],['af_kore','Kore','US, female'],['af_sarah','Sarah','US, female'],['am_michael','Michael','US, male'],['am_fenrir','Fenrir','US, male'],['am_puck','Puck','US, male'],['bm_george','George','UK, male'],['bm_fable','Fable','UK, male'],['bf_isabella','Isabella','UK, female']];
 const V={dev:[],ios:[]};
 const KK={worker:null,ready:false,loading:null,failed:false,n:0,cb:{},cache:new Map()};
@@ -277,8 +287,9 @@ const canNatural=()=>canEmbed&&typeof Worker!=='undefined'&&typeof WebAssembly!=
 function loadDeviceVoices(){try{V.dev=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^en/i.test(v.lang)).map(v=>({id:v.name,name:v.name+' ('+v.lang+')'}))}catch(e){V.dev=[]}renderVoices()}
 function renderVoices(){const sel=$('voiceSel');if(!sel)return;const g=[];
   const opt=(v,label)=>`<option value="${esc(v)}">${esc(label)}</option>`;
-  if(canNatural())g.push(['Natural voices (free, run on this device)',KK_VOICES.map(([id,n,d])=>opt('kk:'+id,n+' · '+d))]);
-  if(NB&&V.ios.length)g.push(['iPhone voices',V.ios.map(v=>opt('ios:'+v.id,v.name))]);
+  const appNatural=NB&&V.ios.some(v=>nativeNatural('ios:'+v.id));
+  if(canNatural()&&!appNatural)g.push(['Natural voices (free, run on this device)',KK_VOICES.map(([id,n,d])=>opt('kk:'+id,n+' · '+d))]);
+  if(NB&&V.ios.length){const by=new Map();for(const v of V.ios){if(!by.has(v.group))by.set(v.group,[]);by.get(v.group).push(opt('ios:'+v.id,v.name))}for(const[l,o]of by)g.push([l,o])}
   else if(ctts)g.push(['Claude voices',['buttery','airy','glassy','rounded'].map(v=>opt('claude:'+v,v[0].toUpperCase()+v.slice(1)))]);
   if(!NB&&V.dev.length)g.push(['This device',V.dev.map(v=>opt('dev:'+v.id,v.name))]);
   sel.innerHTML=opt('','Default voice')+g.map(([l,o])=>`<optgroup label="${esc(l)}">${o.join('')}</optgroup>`).join('');
@@ -310,7 +321,8 @@ function kkFetch(text,voice){const key=voice+'|'+S.rate+'|'+text;if(KK.cache.has
   p.catch(()=>KK.cache.delete(key));
   if(KK.cache.size>=120){const[k,u]=KK.cache.entries().next().value;KK.cache.delete(k);u.then(x=>{try{URL.revokeObjectURL(x)}catch(e){}},()=>{})}
   KK.cache.set(key,p);return p}
-function kkPrefetch(texts){if(!S.voice.startsWith('kk:')||KK.failed)return;for(const t of texts)if(t)kkFetch(String(t).slice(0,1900),S.voice.slice(3)).catch(()=>{})}
+function kkPrefetch(texts){if(NB&&nativeNatural(S.voice)){npost({type:'prefetch',voice:S.voice.slice(4),rate:S.rate,texts:texts.filter(Boolean).map(t=>String(t).slice(0,1900))});return}
+  if(!S.voice.startsWith('kk:')||KK.failed)return;for(const t of texts)if(t)kkFetch(String(t).slice(0,1900),S.voice.slice(3)).catch(()=>{})}
 const AP={el:null,done:null};
 function player(){if(!AP.el){AP.el=new Audio();AP.el.preload='auto'}return AP.el}
 function audioUnlock(){try{const a=player();if(a.src)return;a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';const p=a.play();p&&p.catch&&p.catch(()=>{})}catch(e){}}
@@ -526,10 +538,16 @@ bindBox('auto','auto');bindBox('lessonOn','lessonOn');bindBox('lessonVid','lesso
 $('strict').value=S.strict;$('strict').onchange=e=>{S.strict=e.target.value;LS.set('strict',S.strict)};
 $('relearn').value=String(S.relearn);$('relearn').onchange=e=>{S.relearn=+e.target.value;LS.set('relearn',S.relearn)};
 $('rate').value=S.rate;$('rate').oninput=e=>{S.rate=+e.target.value;LS.set('rate',S.rate);try{ctts&&ctts.setRate(S.rate)}catch(x){}};
-$('voiceSel').onchange=e=>{S.voice=e.target.value;LS.set('voice',S.voice);KK.failed=false;$('voiceNote').textContent='';if(S.voice.startsWith('kk:'))kkLoad().catch(()=>{})};
-$('voiceTest').onclick=()=>{hush();if(S.voice.startsWith('kk:'))audioUnlock();say('Hi! This is how I will read your cards.')};
+// Picking a voice plays a short preview. App voices that still need downloading preview once they're ready.
+$('voiceSel').onchange=e=>{const v=e.target.value;S.voice=v;LS.set('voice',v);KK.failed=false;$('voiceNote').textContent='';hush();
+  if(NB&&nativeNatural(v)){$('voiceNote').textContent='Loading voice…';npost({type:'prepareVoice',voice:v.slice(4)});return}
+  if(v.startsWith('kk:')){audioUnlock();kkLoad().then(()=>{if(S.voice===v)say(PREVIEW)}).catch(()=>{});return}
+  say(PREVIEW)};
+$('voiceTest').onclick=()=>{hush();if(S.voice.startsWith('kk:'))audioUnlock();say(PREVIEW)};
+$('voiceDel').onclick=e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='Tap again to remove them';return}
+  b.dataset.armed='';npost({type:'removeVoices'})};
 try{if(window.speechSynthesis){loadDeviceVoices();speechSynthesis.addEventListener('voiceschanged',loadDeviceVoices)}}catch(e){}
-if(NB)npost({type:'voices'});renderVoices();if(S.voice.startsWith('kk:')&&canNatural())kkLoad().catch(()=>{});
+if(NB)npost({type:'voices'});renderVoices();if(S.voice.startsWith('kk:')&&canNatural()&&!NB)kkLoad().catch(()=>{});
 $('keyRow').hidden=!canEmbed;$('apiKey').value=S.key;$('apiKey').onchange=e=>{S.key=e.target.value.trim();LS.set('key',S.key)};
 window.addEventListener('pagehide',()=>commit(true));mineNote();
 

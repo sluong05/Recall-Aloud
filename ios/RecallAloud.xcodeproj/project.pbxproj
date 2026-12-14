@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A10000000000000000001003 /* SherpaOnnx in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000001002 /* SherpaOnnx */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		A1000000000000000000A001 /* RecallAloud.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RecallAloud.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1000000000000000000A002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -24,6 +28,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000001003 /* SherpaOnnx in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -67,6 +72,7 @@
 			);
 			name = RecallAloud;
 			packageProductDependencies = (
+				A10000000000000000001002 /* SherpaOnnx */,
 			);
 			productName = RecallAloud;
 			productReference = A1000000000000000000A001 /* RecallAloud.app */;
@@ -96,6 +102,9 @@
 			);
 			mainGroup = A1000000000000000000D001;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A10000000000000000001001 /* XCLocalSwiftPackageReference "Packages/SherpaOnnx" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000D002 /* Products */;
 			projectDirPath = "";
@@ -191,7 +200,12 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sluong05.RecallAloud;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lbz2",
+				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "RecallAloud/RecallAloud-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -217,7 +231,12 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sluong05.RecallAloud;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lbz2",
+				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "RecallAloud/RecallAloud-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -245,6 +264,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000001001 /* XCLocalSwiftPackageReference "Packages/SherpaOnnx" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SherpaOnnx;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000001002 /* SherpaOnnx */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SherpaOnnx;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A1000000000000000000F000 /* Project object */;
 }

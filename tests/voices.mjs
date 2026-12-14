@@ -31,4 +31,34 @@ const pick=(w,d,v)=>{const s=d.getElementById('voiceSel');s.value=v;s.dispatchEv
  const opts=[...d.querySelectorAll('#voiceSel option')].map(o=>o.textContent);ok(opts.some(t=>t.includes('Zoe')&&t.includes('Enhanced')),'iOS: phone voices listed');
  pick(w,d,'ios:com.apple.voice.enhanced.en-US.Zoe');d.getElementById('voiceTest').click();await sl(30);
  ok(posted.some(m=>m.type==='speak'&&m.voice==='com.apple.voice.enhanced.en-US.Zoe'),'iOS: chosen voice sent to native speech')}
+// iPhone app with native Kokoro + Piper voices (sherpa-onnx)
+const NATIVE_LIST=[{id:'kokoro:af_heart',name:'Heart · US, female (126 MB download)',group:'Kokoro: natural, free, on this phone',ready:false},
+  {id:'piper:en_US-lessac-medium',name:'Lessac · US, female',group:'Piper: natural, free, on this phone',ready:true},
+  {id:'com.apple.voice.enhanced.en-US.Zoe',name:'Zoe (en-US)',q:'enhanced',group:'Apple voices'}];
+{const posted=[];let W;
+ const dom=new (await import('jsdom')).JSDOM(html,{runScripts:'dangerously',url:'https://app.example/',beforeParse(w){W=w;w.localStorage.setItem('ra:voice',JSON.stringify('kk:af_heart'));
+   w.URL.createObjectURL=()=>'blob:x';w.Worker=class{constructor(){posted.push({type:'webworker'})}postMessage(){}};
+   w.webkit={messageHandlers:{ra:{postMessage(m){posted.push(m);if(m.type==='voices')setTimeout(()=>{W.__raNative.voices(NATIVE_LIST);W.__raNative.voiceStorage(64)},1);
+     if(m.type==='speak')setTimeout(()=>W.__raNative.done(m.id),1);if(m.type==='prepareVoice')setTimeout(()=>{W.__raNative.voiceStatus('Downloading Kokoro voice (one time): 40% of 126 MB…')},1)}}}}}});
+ const w=dom.window,d=w.document;await sl(30);
+ const groups=[...d.querySelectorAll('#voiceSel optgroup')].map(g=>g.label);
+ ok(groups[0].startsWith('Kokoro')&&groups[1].startsWith('Piper')&&groups.includes('Apple voices'),'iOS: Kokoro, Piper and Apple voice groups listed');
+ ok(!groups.some(g=>g.startsWith('Natural voices')),'iOS: in-browser Kokoro hidden when the app has its own');
+ ok(!posted.some(m=>m.type==='webworker'),'iOS: no in-browser model download');
+ ok(d.getElementById('voiceSel').value==='ios:kokoro:af_heart','iOS: earlier Kokoro pick carried over to the app voice');
+ ok(!d.getElementById('voiceDel').hidden&&/64 MB/.test(d.getElementById('voiceDel').textContent),'iOS: remove-downloads button shows space used');
+ pick(w,d,'ios:kokoro:af_heart');await sl(10);
+ ok(posted.some(m=>m.type==='prepareVoice'&&m.voice==='kokoro:af_heart'),'iOS: picking a natural voice asks the app to download/load it');
+ ok(/Downloading Kokoro/.test(d.getElementById('voiceNote').textContent),'iOS: download progress shown');
+ w.__raNative.voiceReady('kokoro:af_heart');await sl(10);
+ ok(posted.some(m=>m.type==='speak'&&m.voice==='kokoro:af_heart'&&/This is how I will read/.test(m.text)),'iOS: preview plays in the natural voice once ready');
+ pick(w,d,'ios:com.apple.voice.enhanced.en-US.Zoe');await sl(10);
+ ok(posted.filter(m=>m.type==='speak').pop().voice==='com.apple.voice.enhanced.en-US.Zoe','iOS: picking an Apple voice previews it right away');
+ pick(w,d,'ios:piper:en_US-lessac-medium');await sl(10);w.__raNative.voiceReady('piper:en_US-lessac-medium');await sl(10);
+ d.getElementById('paste').value='Heparin antidote?\tProtamine sulfate';d.getElementById('usePaste').click();d.getElementById('big').click();await sl(60);
+ const pf=posted.find(m=>m.type==='prefetch');
+ ok(pf&&pf.voice==='piper:en_US-lessac-medium'&&pf.texts.some(t=>t.startsWith('Not quite. The answer')),'iOS: answer lines made ahead in the app');
+ ok(posted.some(m=>m.type==='speak'&&m.voice==='piper:en_US-lessac-medium'&&/Heparin/.test(m.text)),'iOS: cards read with the Piper voice');
+ const del=d.getElementById('voiceDel');del.click();ok(!posted.some(m=>m.type==='removeVoices'),'iOS: remove needs a second tap');del.click();
+ ok(posted.some(m=>m.type==='removeVoices'),'iOS: second tap removes downloaded voices')}
 process.exit(fail?1:0);
