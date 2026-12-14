@@ -103,7 +103,7 @@
 			mainGroup = A1000000000000000000D001;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				A10000000000000000001001 /* XCRemoteSwiftPackageReference "sherpa-onnx-spm" */,
+				A10000000000000000001001 /* XCLocalSwiftPackageReference "Packages/SherpaOnnx" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A1000000000000000000D002 /* Products */;
@@ -265,21 +265,16 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		A10000000000000000001001 /* XCRemoteSwiftPackageReference "sherpa-onnx-spm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/willwade/sherpa-onnx-spm";
-			requirement = {
-				kind = exactVersion;
-				version = 1.13.8;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000001001 /* XCLocalSwiftPackageReference "Packages/SherpaOnnx" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SherpaOnnx;
 		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000001002 /* SherpaOnnx */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A10000000000000000001001 /* XCRemoteSwiftPackageReference "sherpa-onnx-spm" */;
 			productName = SherpaOnnx;
 		};
 /* End XCSwiftPackageProductDependency section */
