@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Recall Aloud</title>
 <!--RA_BOOT-->
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<!-- Atkinson Hyperlegible (SIL OFL 1.1) is bundled in vendor/ so the font works offline and nothing loads from Google. -->
+<style>@font-face{font-family:'Atkinson Hyperlegible';font-style:normal;font-weight:400;font-display:swap;src:url(vendor/atkinson-400.woff2) format('woff2'),url(atkinson-400.woff2) format('woff2'),url(https://fonts.gstatic.com/s/atkinsonhyperlegible/v12/9Bt23C1KxNDXMspQ1lPyU89-1h6ONRlW45G04pIoWQeCbA.woff2) format('woff2')}@font-face{font-family:'Atkinson Hyperlegible';font-style:normal;font-weight:700;font-display:swap;src:url(vendor/atkinson-700.woff2) format('woff2'),url(atkinson-700.woff2) format('woff2'),url(https://fonts.gstatic.com/s/atkinsonhyperlegible/v12/9Bt73C1KxNDXMspQ1lPyU89-1h6ONRlW45G8Wbc9dCWPRl-uFQ.woff2) format('woff2')}</style>
 <style>
 /* VOICE: calm, clinical, very legible: readable at a glance, usable with eyes on the road
    IDEA: one study card on a dashboard, one giant button, the voice does the rest
@@ -150,7 +151,7 @@ body.tut{padding-bottom:240px}
     <label>Ask missed cards again after<select id="relearn"><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select></label>
     <label class="inline"><input type="checkbox" id="lessonOn"> When I miss a card, play its linked Khan Academy / YouTube lesson</label>
     <label class="inline"><input type="checkbox" id="lessonVid"> Show the lesson video (otherwise audio only)</label>
-    <label class="inline"><input type="checkbox" id="explainOn"> When I miss a card with no lesson, explain it with AI</label>
+    <label class="inline" id="explainRow"><input type="checkbox" id="explainOn"> When I miss a card with no lesson, explain it with AI</label>
     <label id="keyRow">Anthropic API key for explanations (stays in this browser)<input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-…"></label>
     <label>Speaking speed <input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
     <label>Voice<select id="voiceSel" aria-label="Voice"></select></label>
@@ -161,6 +162,25 @@ body.tut{padding-bottom:240px}
   <p class="note">Say "repeat", "skip", "I don't know" or "new card" at any time. Space = answer / next. In driving mode, earbud or steering-wheel buttons work: play/pause answers, next skips, previous repeats.</p>
   <div class="bar"><button id="copyMine">Copy cards I made</button><span class="note" id="mineNote"></span></div>
   <p class="note" id="micNote"></p></details>
+  <details id="aboutBox"><summary>About and licenses</summary>
+  <p class="note">Recall Aloud is an independent app. It is not affiliated with, endorsed by, or connected to Anki or Ankitects Pty Ltd. Anki is a trademark of its owner; Recall Aloud only reads deck files (.apkg, .colpkg) that Anki exports.</p>
+  <p class="note">Your cards, answers and progress stay on this device. Speech is recognised by your device's built-in speech service and is only used to check your answer.</p>
+  <p class="note"><strong>Open-source software and voices</strong></p>
+  <ul class="note">
+    <li>sherpa-onnx, Apache License 2.0, by k2-fsa</li>
+    <li>ONNX Runtime, MIT License, by Microsoft</li>
+    <li>espeak-ng, GNU GPL v3, by the espeak-ng contributors</li>
+    <li>Kokoro-82M voices, Apache License 2.0, by hexgrad</li>
+    <li>Piper, MIT License, by Michael Hansen / Rhasspy</li>
+    <li>Piper voice "Alba": University of Edinburgh CSTR, CC BY 4.0</li>
+    <li>Piper voice "Northern English": OpenSLR 83, CC BY-SA 4.0</li>
+    <li>Piper voice "Kristin": LibriVox recordings, public domain</li>
+    <li>Piper voice "Lessac": Blizzard Challenge 2013 data, non-commercial licence</li>
+    <li>Piper voice "Ryan": RyanSpeech, CC BY-NC-SA 4.0</li>
+    <li>kokoro-js, Apache License 2.0 (web version only)</li>
+    <li>JSZip, MIT License; sql.js, MIT License; fzstd, MIT License</li>
+    <li>Atkinson Hyperlegible font, SIL Open Font License 1.1, by the Braille Institute of America</li>
+  </ul></details>
 </main>
 </div>
 <div id="coach" role="dialog" aria-live="polite" aria-labelledby="coachTitle" hidden>
@@ -423,7 +443,8 @@ async function lesson(c){const b=$('lesson');b.hidden=false;b.innerHTML='';const
   setState('result','This card has a linked lesson. Open it, or tap Next card.')}
 
 /* ---------- AI explanation ---------- */
-const canExplain=()=>!!csample||(!!S.key&&canEmbed);
+// The iPhone app has no AI explanations (App Review 5.1.2(i) wants consent before card data goes to an AI service).
+const canExplain=()=>!NB&&(!!csample||(!!S.key&&canEmbed));
 async function explain(c){const prompt=`A student reviewing flashcards out loud got this card wrong.\nQuestion: ${c.q}\nCorrect answer: ${c.a}\nWhat they said: "${c.said||'nothing'}"\nIn at most two short sentences meant to be spoken aloud, explain why the correct answer is right in a way that helps it stick. Plain text only, no lists, no preamble.`;
   if(csample){const r=await csample(prompt,{modelTier:'quick'});return(r.text||'').trim()}
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
@@ -493,7 +514,7 @@ TUT.steps=[
   {t:'Talk to me',x:()=>"At any time you can say: repeat, skip, I don't know, or new card to make a card by voice. Your missed cards are counted up top, under Again soon.",target:'counts'},
   {t:'Make it yours',x:()=>"In Settings you can pick a different voice, make grading more or less strict, and change the reading speed.",target:'settingsSum',enter:()=>{$('settingsBox').open=true}},
   {t:'Driving mode',x:()=>"Driving mode gives you one huge button and works with earbud and steering wheel buttons: play to answer, next to skip, previous to repeat.",target:'drive',enter:()=>{$('settingsBox').open=false}},
-  {t:"You're ready",x:()=>RA?"To study your real cards, tap Finish and pick a deck from your Anki. Every answer is saved to Anki.":"To study your own cards, tap Finish and load an Anki deck: install the Recall Aloud add-on, or export a deck file from Anki and drop it in.",last:true}];
+  {t:"You're ready",x:()=>RA?"To study your real cards, tap Finish and pick a deck from your Anki. Every answer is saved to Anki.":NB?"To study your own cards, export a deck from Anki (File → Export → .apkg), then open it in Recall Aloud from Files or AirDrop, or tap Finish and pick it.":"To study your own cards, tap Finish and load an Anki deck: install the Recall Aloud add-on, or export a deck file from Anki and drop it in.",last:true}];
 function tutTargets(){const m={big:[$('big')],gradeBtns:[$('wrong'),$('right')],counts:[$('counts')],settingsSum:[$('settingsBox')],drive:[$('drive')]};return m}
 function tutClear(){document.querySelectorAll('.tut-target').forEach(e=>e.classList.remove('tut-target'))}
 function tutShow(i){TUT.i=i;const st=TUT.steps[i];tutClear();clearInterval(TUT.timer);
@@ -550,7 +571,7 @@ $('voiceDel').onclick=e=>{const b=e.currentTarget;if(!b.dataset.armed){b.dataset
   b.dataset.armed='';npost({type:'removeVoices'})};
 try{if(window.speechSynthesis){loadDeviceVoices();speechSynthesis.addEventListener('voiceschanged',loadDeviceVoices)}}catch(e){}
 if(NB)npost({type:'voices'});renderVoices();if(S.voice.startsWith('kk:')&&canNatural()&&!NB)kkLoad().catch(()=>{});
-$('keyRow').hidden=!canEmbed;$('apiKey').value=S.key;$('apiKey').onchange=e=>{S.key=e.target.value.trim();LS.set('key',S.key)};
+$('keyRow').hidden=!canEmbed||!!NB;if(NB){$('explainRow').hidden=true;$('acBox').hidden=true}$('apiKey').value=S.key;$('apiKey').onchange=e=>{S.key=e.target.value.trim();LS.set('key',S.key)};
 window.addEventListener('pagehide',()=>commit(true));mineNote();
 
 if(RA)addonInit();else{const last=LS.get('last',null);if(last&&last.cards&&last.cards.length){S.src='file';start(last.cards,last.name,true)}}
