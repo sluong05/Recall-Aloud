@@ -150,6 +150,9 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
             $0.language.hasPrefix("en")
                 && !$0.voiceTraits.contains(.isNoveltyVoice)
                 && !$0.voiceTraits.contains(.isPersonalVoice)
+                // Old robotic families iOS doesn't flag as novelty: Fred, Kathy, Ralph… and Eddy, Flo, Grandma…
+                && !$0.identifier.hasPrefix("com.apple.speech.synthesis.voice.")
+                && !$0.identifier.hasPrefix("com.apple.eloquence.")
         }
         let ranked = english.sorted {
             let a = ($0.quality.rawValue, $0.language == "en-US" ? 1 : 0)
