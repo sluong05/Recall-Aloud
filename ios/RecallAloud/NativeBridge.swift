@@ -6,13 +6,19 @@ import MediaPlayer
 import UIKit
 
 /// Native side of the web app's `window.webkit.messageHandlers.ra` bridge.
-/// Page -> native: speak, stopSpeak, listen, stopListen, nowPlaying, drive.
-/// Native -> page: window.__raNative.done(id) / partial(text) / final(text) / ended() / denied() / remote(action).
+/// Page -> native: speak, stopSpeak, voices, prepareVoice, prefetch, removeVoices, listen, stopListen, nowPlaying, drive.
+/// Native -> page: window.__raNative.done(id) / voices(list) / voiceStatus(text) / voiceReady(id) /
+/// partial(text) / final(text) / ended() / denied() / remote(action).
 final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerDelegate {
     weak var webView: WKWebView?
 
     private let synth = AVSpeechSynthesizer()
     private var utteranceIDs: [ObjectIdentifier: Int] = [:]
+
+    /// Kokoro and Piper voices (sherpa-onnx, on-device). Apple's voice is the fallback.
+    private let natural = NaturalSpeaker()
+    private let packs = VoicePackStore.shared
+    private var preparing: String?   // natural voice the user just picked, to preview once it's ready
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private let audioEngine = AVAudioEngine()
@@ -30,6 +36,15 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         synth.delegate = self
         configureAudioSession()
         setUpRemoteCommands()
+        packs.onProgress = { [weak self] pack, f in
+            guard let self else { return }
+            if let f {
+                self.status("Downloading \(pack.title) voice (one time): \(Int(f * 100))% of \(pack.downloadMB) MB…")
+            } else {
+                self.status("Setting up \(pack.title) voice…")
+            }
+        }
+        packs.onFinished = { [weak self] pack, error in self?.packFinished(pack, error) }
     }
 
     // MARK: Messages from the page
@@ -44,6 +59,19 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
             sendVoices()
         case "stopSpeak":
             synth.stopSpeaking(at: .immediate)
+            natural.stop()
+        case "prepareVoice":
+            prepareVoice(body["voice"] as? String ?? "")
+        case "prefetch":
+            if let v = NaturalVoices.voice(body["voice"] as? String ?? "") {
+                natural.prefetch(body["texts"] as? [String] ?? [], voice: v, speed: Float(body["rate"] as? Double ?? 1))
+            }
+        case "removeVoices":
+            natural.stop()
+            natural.clearCache()
+            packs.removeAll()
+            status("Downloaded voices removed.")
+            sendVoices()
         case "listen":
             startListening()
         case "stopListen":
@@ -63,6 +91,27 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
 
     private func speak(_ text: String, id: Int, rate: Double, voice: String) {
         activateSession()
+        if let nv = NaturalVoices.voice(voice) {
+            synth.stopSpeaking(at: .immediate)
+            natural.speak(text, voice: nv, speed: Float(rate)) { [weak self] ok in
+                guard let self else { return }
+                if ok { self.js("window.__raNative.done(\(id))"); return }
+                // Not downloaded yet (or failed to load): fetch it, and use Apple's voice meanwhile.
+                if !self.packs.isInstalled(nv.pack) {
+                    self.packs.download(nv.pack)
+                    self.status("\(nv.pack.title) voice is downloading. Using the iPhone voice until it's ready.")
+                } else {
+                    self.status("\(nv.name) couldn't start, so the iPhone voice is reading for now.")
+                }
+                self.speakApple(text, id: id, rate: rate, voice: "")
+            }
+            return
+        }
+        natural.stop()
+        speakApple(text, id: id, rate: rate, voice: voice)
+    }
+
+    private func speakApple(_ text: String, id: Int, rate: Double, voice: String) {
         let u = AVSpeechUtterance(string: text)
         u.voice = (voice.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voice)) ?? AVSpeechSynthesisVoice(language: "en-US")
         let base = Double(AVSpeechUtteranceDefaultSpeechRate)
@@ -73,17 +122,66 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
 
     /// English voices installed on the phone. Enhanced/Premium ones sound much better
     /// (Settings > Accessibility > Spoken Content > Voices to download more).
+    /// Natural voices come first, each with its group and whether it's downloaded yet.
     private func sendVoices() {
-        let list: [[String: String]] = AVSpeechSynthesisVoice.speechVoices()
+        let naturalList: [[String: Any]] = NaturalVoices.all.map { v in
+            let ready = packs.isInstalled(v.pack)
+            return ["id": v.id, "name": "\(v.name) · \(v.detail)" + (ready ? "" : " (\(v.pack.downloadMB) MB download)"),
+                    "group": v.engine == .kokoro ? "Kokoro: natural, free, on this phone" : "Piper: natural, free, on this phone",
+                    "ready": ready]
+        }
+        let apple: [[String: Any]] = AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix("en") }
             .sorted { ($0.quality.rawValue, $0.name) > ($1.quality.rawValue, $1.name) }
             .map { v in
                 ["id": v.identifier, "name": "\(v.name) (\(v.language))",
-                 "q": v.quality == .default ? "default" : "enhanced"]
+                 "q": v.quality == .default ? "default" : "enhanced", "group": "Apple voices"]
             }
+        let list = naturalList + apple
+        let mb = packs.installedMB()
+        js("window.__raNative.voiceStorage&&window.__raNative.voiceStorage(\(mb))")
         guard let data = try? JSONSerialization.data(withJSONObject: list),
               let json = String(data: data, encoding: .utf8) else { return }
         js("window.__raNative.voices(\(json))")
+    }
+
+    /// The user picked a natural voice: download it if needed, load it, then let the page play a preview.
+    private func prepareVoice(_ id: String) {
+        guard let v = NaturalVoices.voice(id) else { preparing = nil; return }
+        preparing = id
+        if packs.isInstalled(v.pack) {
+            natural.warmUp(v) { [weak self] ok in self?.voiceLoaded(v, ok) }
+        } else {
+            packs.download(v.pack)
+        }
+    }
+
+    private func packFinished(_ pack: VoicePack, _ error: Error?) {
+        if let error {
+            status("Couldn't download the \(pack.title) voice (\(error.localizedDescription)). Using the iPhone voice.")
+            return
+        }
+        sendVoices()
+        if let id = preparing, let v = NaturalVoices.voice(id), v.pack.id == pack.id {
+            natural.warmUp(v) { [weak self] ok in self?.voiceLoaded(v, ok) }
+        } else {
+            status("\(pack.title) voice is ready. It runs on this phone, free and offline.")
+        }
+    }
+
+    private func voiceLoaded(_ v: NaturalVoice, _ ok: Bool) {
+        guard preparing == v.id else { return }
+        preparing = nil
+        if ok {
+            status("\(v.pack.title) voice is ready. It runs on this phone, free and offline.")
+            js("window.__raNative.voiceReady(\(quote(v.id)))")
+        } else {
+            status("\(v.name) couldn't load on this phone. Using the iPhone voice.")
+        }
+    }
+
+    private func status(_ text: String) {
+        js("window.__raNative.voiceStatus&&window.__raNative.voiceStatus(\(quote(text)))")
     }
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finished(u) }
@@ -112,6 +210,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
     private func beginRecognition() {
         guard let recognizer, recognizer.isAvailable else { js("window.__raNative.ended()"); return }
         synth.stopSpeaking(at: .immediate)
+        natural.stop()
         activateSession()
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
