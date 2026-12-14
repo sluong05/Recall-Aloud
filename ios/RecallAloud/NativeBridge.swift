@@ -120,8 +120,6 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         synth.speak(u)
     }
 
-    /// English voices installed on the phone. Enhanced/Premium ones sound much better
-    /// (Settings > Accessibility > Spoken Content > Voices to download more).
     /// Natural voices come first, each with its group and whether it's downloaded yet.
     private func sendVoices() {
         let naturalList: [[String: Any]] = NaturalVoices.all.map { v in
@@ -130,9 +128,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
                     "group": v.engine == .kokoro ? "Kokoro: natural, free, on this phone" : "Piper: natural, free, on this phone",
                     "ready": ready]
         }
-        let apple: [[String: Any]] = AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.hasPrefix("en") }
-            .sorted { ($0.quality.rawValue, $0.name) > ($1.quality.rawValue, $1.name) }
+        let apple: [[String: Any]] = Self.bestAppleVoices(4)
             .map { v in
                 ["id": v.identifier, "name": "\(v.name) (\(v.language))",
                  "q": v.quality == .default ? "default" : "enhanced", "group": "Apple voices"]
@@ -143,6 +139,25 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, AVSpeechSynthesizerD
         guard let data = try? JSONSerialization.data(withJSONObject: list),
               let json = String(data: data, encoding: .utf8) else { return }
         js("window.__raNative.voices(\(json))")
+    }
+
+    /// Only a few Apple voices are offered, since Kokoro and Piper sound more human:
+    /// the best-quality English ones (Premium, then Enhanced), US first, one per voice name,
+    /// with novelty voices (Bad News, Bubbles…) and Personal Voice left out.
+    /// Apple's default voice is still used whenever a Kokoro or Piper voice isn't ready.
+    private static func bestAppleVoices(_ count: Int) -> [AVSpeechSynthesisVoice] {
+        let english = AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.language.hasPrefix("en")
+                && !$0.voiceTraits.contains(.isNoveltyVoice)
+                && !$0.voiceTraits.contains(.isPersonalVoice)
+        }
+        let ranked = english.sorted {
+            let a = ($0.quality.rawValue, $0.language == "en-US" ? 1 : 0)
+            let b = ($1.quality.rawValue, $1.language == "en-US" ? 1 : 0)
+            return a != b ? a > b : $0.name < $1.name
+        }
+        var seen = Set<String>()
+        return Array(ranked.filter { seen.insert($0.name).inserted }.prefix(count))
     }
 
     /// The user picked a natural voice: download it if needed, load it, then let the page play a preview.
