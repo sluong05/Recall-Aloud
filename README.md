@@ -66,3 +66,11 @@ The app bundles `ios/RecallAloud/Web/` (copied by `scripts/sync-web.sh`). Import
 - Grading is word matching, not meaning. Use the right/wrong buttons (or Lenient grading) when it misjudges.
 - Image-only cards are skipped.
 - AI explanations need either the Claude-hosted page or an Anthropic API key in Settings (stored only in that browser).
+
+## License
+
+Recall Aloud is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+The iPhone app links sherpa-onnx, which includes espeak-ng (GPL-3.0), so the app as a whole is distributed under the GPL. Bundled third-party code keeps its own license: sherpa-onnx (Apache-2.0), ONNX Runtime (MIT), JSZip (MIT), sql.js (MIT), fzstd (MIT) and the Atkinson Hyperlegible font (SIL OFL 1.1, see `vendor/OFL-AtkinsonHyperlegible.txt`). The downloadable voices have their own licenses, listed in the app under Settings → About and licenses.
+
+Recall Aloud is an independent project and is not affiliated with, endorsed by, or connected to Anki or Ankitects Pty Ltd.
