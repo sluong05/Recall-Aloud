@@ -1,6 +1,7 @@
 {
   "name": "recall-aloud",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "test": "node tests/sim.mjs && node tests/sim2.mjs && node tests/sample.mjs && node tests/voices.mjs && node tests/tutorial.mjs && node tests/apkg-offline.mjs tests/fixtures/sample-new-format.apkg && node tests/apkg-offline.mjs tests/fixtures/sample-legacy.apkg",
